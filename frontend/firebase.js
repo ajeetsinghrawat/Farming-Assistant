@@ -3,10 +3,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";                  // Authentication
 import { getFirestore } from "firebase/firestore";        // Cloud Firestore
 import { getStorage } from "firebase/storage";             // Cloud Storage
-import { getMessaging } from "firebase/messaging";         // Cloud Messaging
-import { getAnalytics } from "firebase/analytics";         // Analytics
-import { getRemoteConfig } from "firebase/remote-config";  // Remote Config
-import { getAppCheck } from "firebase/app-check";          // App Check
+
 
 // Your web app's Firebase configuration
 const firebaseConfig = {
@@ -25,7 +22,3 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
-export const messaging = getMessaging(app);
-export const analytics = getAnalytics(app);
-export const remoteConfig = getRemoteConfig(app);
-export const appCheck = getAppCheck(app);
