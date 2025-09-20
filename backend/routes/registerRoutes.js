@@ -1,23 +1,30 @@
 import express from "express";
-import { Farmer } from "../models/farmer.js";
-
-// Dummy requireAuth middleware for demonstration; replace with your actual implementation
-function requireAuth(req, res, next) {
-  // Assume req.user is set by authentication middleware
-  // and contains the Firebase UID as req.user.id
-  if (!req.user || !req.user.id) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-  next();
-}
+import { Farmer } from "../models/farmerModel.js";
+import { Farm } from "../models/farmModel.js";
+// import verifyToken from "../middleware/verifyToken.js";
 
 const router = express.Router();
 
-router.post("/farmers", requireAuth, async (req, res) => {
+router.post("/farmer",  async (req, res) => {
   try {
-    const firebaseUid = req.user.id;
+    // Get firebaseUid from verifyToken middleware (assumed to be set on req.user.uid)
+    // const firebaseUid = req.user.uid;
+    const firebaseUid = "abcd";
     const farmer = new Farmer({ ...req.body, firebaseUid });
     const id = await farmer.create();
+    res.json({ id });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post("/farm",  async (req, res) => {
+  try {
+    // Get farmerFirebaseUid from verifyToken middleware (assumed to be set on req.user.uid)
+    // const farmerFirebaseUid = req.user.uid;
+    const farmerFirebaseUid = "abcd";
+    const farm = new Farm({ ...req.body, farmerFirebaseUid });
+    const id = await farm.create();
     res.json({ id });
   } catch (err) {
     res.status(500).json({ error: err.message });
