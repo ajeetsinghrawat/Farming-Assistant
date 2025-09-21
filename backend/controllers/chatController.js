@@ -1,3 +1,9 @@
+// =======================
+// Imports and Initializations
+// =======================
+import dotenv from 'dotenv';
+dotenv.config();
+
 import db from "../firebase.js";
 import { ImageAnnotatorClient } from "@google-cloud/vision";
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -7,127 +13,34 @@ import { Activity } from "../models/activityModel.js";
 import fs from "fs";
 import path from "path";
 
-// Initialize Google Cloud Vision client
+// Google Cloud Vision client
 const visionClient = new ImageAnnotatorClient({
   keyFilename: "./serviceAccountKey.json",
 });
 
-// Initialize Gemini AI
-const apikey = "AIzaSyD89yi2pWucxZC42mjEA2AhJJWuJTLeAsU";
-console.log(apikey);
+// Gemini AI client
+const apikey =  "AIzaSyD89yi2pWucxZC42mjEA2AhJJWuJTLeAsU";
 const genAI = new GoogleGenerativeAI(apikey);
-
 const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
 
-// Open-Meteo API configuration (no API key required)
-const OPEN_METEO_BASE_URL = "https://api.open-meteo.com/v1/forecast";
-
-/**
- * Map Open-Meteo weather codes to human-readable descriptions
- */
-function weatherCodeToDescription(code) {
-  const map = {
-    0: "Clear sky",
-    1: "Mainly clear",
-    2: "Partly cloudy",
-    3: "Overcast",
-    45: "Fog",
-    48: "Depositing rime fog",
-    51: "Light drizzle",
-    53: "Moderate drizzle",
-    55: "Dense drizzle",
-    56: "Light freezing drizzle",
-    57: "Dense freezing drizzle",
-    61: "Slight rain",
-    63: "Moderate rain",
-    65: "Heavy rain",
-    66: "Light freezing rain",
-    67: "Heavy freezing rain",
-    71: "Slight snow fall",
-    73: "Moderate snow fall",
-    75: "Heavy snow fall",
-    77: "Snow grains",
-    80: "Slight rain showers",
-    81: "Moderate rain showers",
-    82: "Violent rain showers",
-    85: "Slight snow showers",
-    86: "Heavy snow showers",
-    95: "Thunderstorm",
-    96: "Thunderstorm with slight hail",
-    99: "Thunderstorm with heavy hail",
-  };
-  return map[code] || "Unknown";
-}
-
-/**
- * Fetch weather data for given coordinates using Open-Meteo
- */
-async function fetchWeatherData(latitude, longitude) {
-  try {
-    const response = await axios.get(OPEN_METEO_BASE_URL, {
-      params: {
-        latitude: latitude,
-        longitude: longitude,
-        current_weather: true,
-      },
-    });
-
-    const data = response.data;
-    const current = data.current_weather || {};
-    const nowIndex =
-      data.hourly && data.hourly.time
-        ? data.hourly.time.findIndex((t) => t === current.time)
-        : -1;
-
-    const getHourly = (field) =>
-      nowIndex !== -1 && data.hourly && data.hourly[field]
-        ? data.hourly[field][nowIndex]
-        : null;
-
-    return {
-      temperature: current.temperature ?? getHourly("temperature_2m"),
-      feelsLike: getHourly("apparent_temperature"),
-      humidity: getHourly("relative_humidity_2m"),
-      pressure: getHourly("pressure_msl"),
-      description:
-        current.weathercode !== undefined
-          ? weatherCodeToDescription(current.weathercode)
-          : "N/A",
-      windSpeed: current.windspeed,
-      windDirection: current.winddirection,
-      visibility: getHourly("visibility"),
-      cloudiness: getHourly("cloudcover"),
-      timestamp: current.time || new Date().toISOString(),
-    };
-  } catch (error) {
-    console.error(
-      "Error fetching weather data from Open-Meteo:",
-      error.message
-    );
-    return null;
-  }
-}
+// =======================
+// Utility Functions
+// =======================
 
 /**
  * Save image to local upload folder and return local file path
  */
 async function saveImageToLocal(file, firebaseUid) {
   try {
-    // Ensure upload directory exists
     const uploadDir = path.join(process.cwd(), "uploads", firebaseUid);
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
     const fileName = `${Date.now()}-${file.originalname}`;
     const filePath = path.join(uploadDir, fileName);
-
-    // Save the file buffer to disk
     await fs.promises.writeFile(filePath, file.buffer);
-
-    // Return the local file path (absolute)
     return filePath;
   } catch (error) {
-    console.error('Error saving image to local upload folder:', error);
     throw error;
   }
 }
@@ -137,27 +50,31 @@ async function saveImageToLocal(file, firebaseUid) {
  */
 async function analyzeImage(imagePathOrUrl) {
   try {
-    // If the path is local, use the file path, else use the URL
-    let input;
+    let image;
     if (fs.existsSync(imagePathOrUrl)) {
-      input = { image: { content: fs.readFileSync(imagePathOrUrl) } };
+      image = { content: fs.readFileSync(imagePathOrUrl) };
     } else {
-      input = imagePathOrUrl;
+      image = { source: { imageUri: imagePathOrUrl } };
     }
-    const [labelResult] = await visionClient.labelDetection(input);
-    const [textResult] = await visionClient.textDetection(input);
-    const labels = labelResult.labelAnnotations || [];
-    const texts = textResult.textAnnotations || [];
-    const labelDescriptions = labels
-      .map((label) => label.description)
-      .join(", ");
-    const detectedText = texts.map((text) => text.description).join(" ");
+
+    const [result] = await visionClient.annotateImage({
+      image,
+      features: [
+        { type: 'LABEL_DETECTION' },
+        { type: 'TEXT_DETECTION' },
+      ],
+    });
+
+    const labels = result.labelAnnotations || [];
+    const texts = result.textAnnotations || [];
+
+    const labelDescriptions = labels.map((l) => l.description).join(", ");
+    const detectedText = texts[0]?.description || "";
 
     return `Image Analysis:
 - Detected objects/labels: ${labelDescriptions}
 - Detected text: ${detectedText}`;
   } catch (visionError) {
-    console.error("Vision API error:", visionError);
     return "Image analysis failed. Please try again.";
   }
 }
@@ -178,7 +95,6 @@ async function getFarmDetails(firebaseUid) {
     }
     return { latitude: null, longitude: null, farmDetails: null };
   } catch (farmErr) {
-    console.error("Error fetching farm coordinates:", farmErr);
     return { latitude: null, longitude: null, farmDetails: null };
   }
 }
@@ -199,74 +115,10 @@ async function getChatHistory(firebaseUid) {
 }
 
 /**
- * Generate AI response using Gemini
- */
-async function generateAIResponse(userMessage, contextMessages, visionResults, weatherInfo, farmInfo) {
-  const systemPrompt = `You are Krishi Sakhi, a helpful AI assistant for farmers. You provide expert advice on:
-- Crop cultivation and farming techniques
-- Pest and disease identification and treatment
-- Soil health and fertilizer recommendations
-- Weather-related farming advice
-- Market prices and agricultural economics
-- Sustainable farming practices
-- Equipment and technology recommendations
-
-Be helpful, accurate, and speak in simple language that farmers can understand. If you see images of crops, plants, or farming equipment, analyze them carefully and provide specific advice.
-
-IMPORTANT:
-- If the user message is open-ended about an activity (for example, "I bought seeds today", "I am thinking to water my field", "I am planning to spray pesticide"), DO NOT update the activity log. Instead, ask a short, clear follow-up question to get a definite answer about the activity (e.g., "Which crop did you buy seeds for?" or "Did you actually water your field today?").
-- Only when the user gives a definite answer about performing a farming activity (like "I sowed paddy seeds today", "I watered my wheat field", "I sprayed pesticide on my tomato plants"), then set updateActivity to true and update the activity log.
-- When giving an advisory, make it very short and quick (just a few words, e.g., "Water in morning", "Use NPK 10-26-26", "Spray neem oil", "Harvest at sunrise"). This short advisory should be sent to the user and also saved in the activity log if updateActivity is true.
-
-At the end of your response, you MUST include a JSON object with the following structure:
-{
-  "updateActivity": boolean,
-  "activityData": {
-    "description": "string (if updateActivity is true)",
-    "advisory": "string (if updateActivity is true, must be a short phrase of a few words only)"
-  }
-}
-
-Set updateActivity to true ONLY if the user has performed a definite farming activity with just minimal information having just one subject in enough and if you are unsure to update activity or not just ask a question should i update activity log with given info.   (not just planning or thinking or buying inputs).
-
-${farmInfo}
-
-Previous conversation context:
-${contextMessages}
-
-Current user message: ${userMessage}
-${visionResults ? `\n${visionResults}` : ""}
-${weatherInfo}`;
-
-  const result = await model.generateContent(systemPrompt);
-  const response = result.response;
-  const fullResponse = response.text();
-
-  // Extract JSON data from the response
-  let botReply = fullResponse;
-  let activityUpdate = null;
-
-  try {
-    // Look for JSON object at the end of the response
-    const jsonMatch = fullResponse.match(
-      /\{[\s\S]*"updateActivity"[\s\S]*\}/
-    );
-    if (jsonMatch) {
-      const jsonStr = jsonMatch[0];
-      activityUpdate = JSON.parse(jsonStr);
-      botReply = fullResponse.replace(jsonStr, "").trim();
-    }
-  } catch (error) {
-    console.error("Error parsing activity JSON from response:", error);
-  }
-
-  return { botReply, activityUpdate };
-}
-
-/**
  * Save chat messages to Firebase
+ * Now also saves visionResults (Vision API response) to chat history if present.
  */
-async function saveChatMessages(chatRef, chatDoc, firebaseUid, userMessage, botReply, imageUrl, timestamp) {
+async function saveChatMessages(chatRef, chatDoc, firebaseUid, userMessage, botReply, imageUrl, timestamp, visionResults = null) {
   const newMessages = [
     {
       role: "user",
@@ -274,12 +126,23 @@ async function saveChatMessages(chatRef, chatDoc, firebaseUid, userMessage, botR
       timestamp: timestamp,
       imageUrl: imageUrl || null,
     },
-    {
-      role: "bot",
-      content: botReply,
-      timestamp: timestamp,
-    },
   ];
+
+  // If visionResults is present, add it as a separate message from "vision"
+  if (visionResults && visionResults.trim().length > 0) {
+    newMessages.push({
+      role: "vision",
+      content: visionResults,
+      timestamp: timestamp,
+    });
+  }
+
+  // Add bot reply
+  newMessages.push({
+    role: "bot",
+    content: botReply,
+    timestamp: timestamp,
+  });
 
   if (chatDoc.exists) {
     await chatRef.update({
@@ -322,7 +185,7 @@ async function createActivityIfNeeded(activityUpdate, firebaseUid, weatherData) 
       });
       activityId = await activity.create();
     } catch (activityError) {
-      console.error("Error creating activity:", activityError);
+      // No debug log
     }
   } else if (
     activityUpdate &&
@@ -331,12 +194,89 @@ async function createActivityIfNeeded(activityUpdate, firebaseUid, weatherData) 
     activityUpdate.activityData.advisory.length > 0 &&
     activityUpdate.activityData.advisory.length <= 50
   ) {
-    // If advisory is present but updateActivity is not true, still return advisory to frontend
     advisory = activityUpdate.activityData.advisory;
   }
 
   return { activityId, advisory };
 }
+
+/**
+ * Generate AI response using Gemini
+ * Now expects Gemini to return the entire response as a JSON object.
+ */
+async function generateAIResponse(userMessage, contextMessages, visionResults, weatherData, farmInfo) {
+  // Modified prompt: ask Gemini to reply as plain text, not as JSON or code block
+  const systemPrompt = `You are Krishi Sakhi, a helpful AI assistant for farmers. You provide expert advice on:
+- Crop cultivation and farming techniques
+- Pest and disease identification and treatment
+- Soil health and fertilizer recommendations
+- Weather-related farming advice
+- Market prices and agricultural economics
+- Sustainable farming practices
+- Equipment and technology recommendations
+
+Be helpful, accurate, and speak in simple language that farmers can understand and reply in the language in which the user has asked the question. If you see images of crops, plants, or farming equipment, analyze them carefully and provide specific advice.
+
+IMPORTANT:
+- Only update the activity log if the user clearly describes that they DID or something HAPPENED on the farm (for example: "I irrigated my field", "I planted paddy today", "I harvested tomatoes", "My crop was damaged by pests", "I bought fertilizer and applied it","I bought some kind of seeds today" etc).
+- If the user's message is just planning, thinking, buying, or preparation (for example: "I am thinking about watering", "I bought seeds", "I am planning to spray pesticide"), do NOT update the activity log. Instead, reply with ONLY ONE brief, specific follow-up question to clarify what activity was actually performed or what happened.
+- Do not go into detail in the follow-up, just ask ONE question to confirm if an actual activity was done.
+- When giving an advisory, make it very short and quick (just a few words, e.g., "Water in morning", "Use NPK 10-26-26", "Spray neem oil", "Harvest at sunrise"). This short advisory should be sent to the user and also saved in the activity log if updateActivity is true.
+-Keep the tone friendly, calming, inviting and cheerful
+IMPORTANT: 
+Respond ONLY with a helpful reply to the user in plain text (no JSON, no code block, no markdown, no extra formatting). 
+After your reply, on a new line, write this marker exactly: 
+===ACTIVITY===
+Then, on the next line, provide a JSON object with the following structure (no markdown, no code block, just plain JSON):
+
+{
+  "updateActivity": boolean,
+  "activityData": {
+    "description": "string with date (if updateActivity is true)",
+    "advisory": "string (must be a short phrase of a few words only)"
+  }
+}
+
+Set updateActivity to true ONLY if the user has performed or reported a definite farming activity or something has happened on the farm (not just planning, thinking, or buying inputs). If not, set updateActivity to false and ask a follow-up question to clarify.
+
+${farmInfo}
+
+Previous conversation context:
+${contextMessages}
+
+Current user message: ${userMessage}
+${visionResults ? `\n${visionResults}` : ""}
+${weatherData}`;
+
+  const result = await model.generateContent(systemPrompt);
+  const response = result.response;
+  const fullResponse = response.text();
+
+  // Parse the reply and the activity JSON
+  let botReply = "";
+  let activityUpdate = null;
+
+  // Split on the marker
+  const [replyPart, activityPart] = fullResponse.split("===ACTIVITY===");
+  botReply = replyPart ? replyPart.trim() : "";
+  if (activityPart) {
+    try {
+      // Try to find the first JSON object in the activityPart
+      const match = activityPart.match(/\{[\s\S]*\}/);
+      if (match) {
+        activityUpdate = JSON.parse(match[0]);
+      }
+    } catch (e) {
+      activityUpdate = null;
+    }
+  }
+
+  return { botReply, activityUpdate, rawGemini: null };
+}
+
+// =======================
+// Controllers
+// =======================
 
 /**
  * Main chat controller
@@ -357,11 +297,8 @@ export const chatController = async (req, res) => {
     // Handle image upload if present
     if (req.file) {
       try {
-        console.log('Saving image to local upload folder...');
         imagePath = await saveImageToLocal(req.file, firebaseUid);
-        console.log('Image saved locally:', imagePath);
       } catch (uploadError) {
-        console.error('Error saving image locally:', uploadError);
         return res.status(500).json({ 
           error: "Failed to save image locally", 
           details: uploadError.message 
@@ -379,9 +316,12 @@ export const chatController = async (req, res) => {
     let userMessage = message || "";
     let weatherData = null;
 
-    // Fetch weather data if coordinates are available
-    if (latitude && longitude) {
-      weatherData = await fetchWeatherData(latitude, longitude);
+    // Fetch weather data from /api/services/weather without passing any parameters
+    try {
+      const weatherResponse = await axios.get(`${req.protocol}://${req.get('host')}/api/services/weather`);
+      weatherData = weatherResponse.data;
+    } catch (weatherErr) {
+      weatherData = null;
     }
 
     // Analyze image if present
@@ -394,52 +334,6 @@ export const chatController = async (req, res) => {
     const contextMessages = previousMessages
       .map((msg) => `${msg.role}: ${msg.content}`)
       .join("\n");
-
-    // Format weather data for the prompt
-    const weatherInfo = weatherData
-      ? `
-Current Weather Data:
-- Temperature: ${weatherData.temperature}°C${
-          weatherData.feelsLike
-            ? ` (feels like ${weatherData.feelsLike}°C)`
-            : ""
-        }
-- Humidity: ${
-          weatherData.humidity !== undefined && weatherData.humidity !== null
-            ? weatherData.humidity + "%"
-            : "N/A"
-        }
-- Pressure: ${
-          weatherData.pressure !== undefined && weatherData.pressure !== null
-            ? weatherData.pressure + " hPa"
-            : "N/A"
-        }
-- Weather: ${weatherData.description}
-- Wind: ${
-          weatherData.windSpeed !== undefined && weatherData.windSpeed !== null
-            ? weatherData.windSpeed + " m/s"
-            : "N/A"
-        }${
-          weatherData.windDirection !== undefined &&
-          weatherData.windDirection !== null
-            ? ` (${weatherData.windDirection}°)`
-            : ""
-        }
-- Visibility: ${
-          weatherData.visibility !== undefined &&
-          weatherData.visibility !== null
-            ? weatherData.visibility + " meters"
-            : "N/A"
-        }
-- Cloudiness: ${
-          weatherData.cloudiness !== undefined &&
-          weatherData.cloudiness !== null
-            ? weatherData.cloudiness + "%"
-            : "N/A"
-        }
-- Timestamp: ${weatherData.timestamp}
-`
-      : "";
 
     // Add farm details to the prompt if available
     let farmInfo = "";
@@ -457,21 +351,20 @@ ${JSON.stringify(farmDetails, null, 2)}
       userMessage,
       contextMessages,
       visionResults,
-      weatherInfo,
+      weatherData,
       farmInfo
     );
 
-    // Save chat messages
+    // Save chat messages (now also saves visionResults to chat history)
     const timestamp = new Date().toISOString();
-    await saveChatMessages(chatRef, chatDoc, firebaseUid, userMessage, botReply, imagePath, timestamp);
+    await saveChatMessages(chatRef, chatDoc, firebaseUid, userMessage, botReply, imagePath, timestamp, visionResults);
 
     // Create activity if needed
     const { activityId, advisory } = await createActivityIfNeeded(activityUpdate, firebaseUid, weatherData);
 
-    // Return response
-    res.json({
+    // Compose response object as per new requirement
+    let responseObj = {
       success: true,
-      message: botReply,
       timestamp: timestamp,
       visionResults: visionResults || null,
       weatherData: weatherData || null,
@@ -479,9 +372,15 @@ ${JSON.stringify(farmDetails, null, 2)}
       activityId: activityId || null,
       advisory: advisory || null,
       imagePath: imagePath || null,
-    });
+      reply: botReply,
+      updateActivity: activityUpdate ? activityUpdate.updateActivity : false,
+      activityData: activityUpdate && activityUpdate.activityData
+        ? activityUpdate.activityData
+        : { description: "", advisory: "" }
+    };
+
+    res.json(responseObj);
   } catch (error) {
-    console.error("Error in chat controller:", error);
     res.status(500).json({
       error: "Internal server error",
       details: error.message,
@@ -501,9 +400,7 @@ export const uploadImageController = async (req, res) => {
     }
 
     try {
-      console.log('Saving image to local upload folder...');
       const imagePath = await saveImageToLocal(req.file, firebaseUid);
-      console.log('Image saved locally:', imagePath);
 
       res.json({
         success: true,
@@ -511,14 +408,12 @@ export const uploadImageController = async (req, res) => {
         message: "Image saved locally"
       });
     } catch (uploadError) {
-      console.error('Error saving image locally:', uploadError);
       res.status(500).json({ 
         error: "Failed to save image locally", 
         details: uploadError.message 
       });
     }
   } catch (error) {
-    console.error("Error in upload-image controller:", error);
     res.status(500).json({
       error: "Internal server error",
       details: error.message,
@@ -558,7 +453,6 @@ export const getChatHistoryController = async (req, res) => {
       lastUpdated: chatData.lastUpdated,
     });
   } catch (error) {
-    console.error("Error fetching chat history:", error);
     res.status(500).json({
       error: "Internal server error",
       details: error.message,
@@ -585,7 +479,6 @@ export const clearChatHistoryController = async (req, res) => {
       message: "Chat history cleared successfully",
     });
   } catch (error) {
-    console.error("Error clearing chat history:", error);
     res.status(500).json({
       error: "Internal server error",
       details: error.message,
