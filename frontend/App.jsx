@@ -7,6 +7,7 @@ import SignInScreen from './screens/SignInScreen.jsx';
 import RegisterScreen from './screens/RegisterScreen.jsx';
 import BottomTabNavigator from './components/BottomTabNavigator.jsx';
 
+
 const Stack = createStackNavigator();
 
 export default function App() {
