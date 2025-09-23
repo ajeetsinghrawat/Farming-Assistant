@@ -1,646 +1,780 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from "react"
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Image,
   TextInput,
-  Platform,
-  Animated,
   StatusBar,
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import * as DocumentPicker from 'expo-document-picker';
-import { Send, Paperclip, Bot, User, FileText, Mic, MoveVertical as MoreVertical } from 'lucide-react-native';
+  Dimensions,
+  Animated,
+  Modal,
+  Alert,
+  Platform,
+  KeyboardAvoidingView,
+} from "react-native"
+import * as ImagePicker from 'expo-image-picker'
+import { Audio } from 'expo-av'
 
-// Enhanced color palette using your specified colors
+const { width, height } = Dimensions.get("window")
+
+// Using the same color palette from dashboard
 const COLORS = {
-  primary: '#fefae0',        // Cream background
-  secondary: '#606c38',      // Olive green
-  accent: '#dda15e',         // Warm gold
-  darkGreen: '#283618',      // Deep forest green
-  warmBrown: '#bc6c25',      // Burnt orange
-  
-  // Extended palette for better UI
-  surface: '#f8f5e4',        // Slightly darker cream
-  cardLight: '#ffffff',      // Pure white for cards
-  textPrimary: '#283618',    // Dark green text
-  textSecondary: '#606c38',  // Olive green text
-  textMuted: '#8b8b5a',      // Muted olive
-  border: '#e8e2c8',         // Light border
-  shadow: 'rgba(40, 54, 24, 0.1)',
-  
-  // Status colors
-  online: '#22c55e',
-  success: '#606c38',
-  warning: '#dda15e',
-  error: '#bc6c25',
-};
+  deepForest: "#0A4D3C",
+  leafGreen: "#16A34A",
+  mintFresh: "#86EFAC",
+  charcoal: "#1F2937",
+  slate: "#64748B",
+  cloud: "#F1F5F9",
+  white: "#FFFFFF",
+  goldHarvest: "#FCD34D",
+  skyBlue: "#38BDF8",
+  coral: "#FB7185",
+  lavender: "#C084FC",
+  bgGradientStart: "#FAFAFA",
+  bgGradientEnd: "#F3F4F6",
+}
 
-const initialMessages = [
-  { 
-    id: '1', 
-    sender: 'bot', 
-    text: 'Hello! I am Krishi Sakhi, your intelligent farm assistant. I\'m here to help you with crop management, weather insights, and farming best practices.', 
-    time: '09:00',
-    avatar: '🌾'
-  },
-  { 
-    id: '2', 
-    sender: 'user', 
-    text: 'Hi Krishi Sakhi! I need help with my wheat crop.', 
-    time: '09:01' 
-  },
-  { 
-    id: '3', 
-    sender: 'bot', 
-    text: 'I\'d be happy to help with your wheat crop! Could you tell me more about the specific issue you\'re facing? Is it related to growth, pests, irrigation, or something else?', 
-    time: '09:02',
-    avatar: '🌱'
-  },
-];
-
-const ChatScreen = () => {
-  const [messages, setMessages] = useState(initialMessages);
-  const [input, setInput] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
-  const scrollViewRef = useRef(null);
-  const fadeAnim = useState(new Animated.Value(0))[0];
-  const slideAnim = useState(new Animated.Value(30))[0];
+const ChatbotScreen = () => {
+  const [messages, setMessages] = useState([
+    {
+      id: 1,
+      text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
+      sender: "bot",
+      timestamp: new Date(),
+      type: "text"
+    }
+  ])
+  const [inputText, setInputText] = useState("")
+  const [isRecording, setIsRecording] = useState(false)
+  const [isTyping, setIsTyping] = useState(false)
+  const [modalVisible, setModalVisible] = useState(false)
+  const [selectedImage, setSelectedImage] = useState(null)
+  
+  const scrollViewRef = useRef()
+  const animatedValues = useRef({
+    header: new Animated.Value(0),
+    chatContainer: new Animated.Value(0),
+    inputContainer: new Animated.Value(0),
+  }).current
 
   useEffect(() => {
+    // Entrance animations
     Animated.parallel([
-      Animated.timing(fadeAnim, {
+      Animated.timing(animatedValues.header, {
         toValue: 1,
         duration: 600,
         useNativeDriver: true,
       }),
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 600,
+      Animated.spring(animatedValues.chatContainer, {
+        toValue: 1,
+        delay: 200,
+        tension: 50,
+        friction: 8,
         useNativeDriver: true,
-      })
-    ]).start();
-  }, []);
-
-  const sendMessage = () => {
-    if (input.trim() === '') return;
-
-    const newMessage = {
-      id: Date.now().toString(),
-      sender: 'user',
-      text: input,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-    setMessages((prev) => [...prev, newMessage]);
-    setInput('');
-
-    // Simulate bot typing
-    setIsTyping(true);
-    setTimeout(() => {
-      setIsTyping(false);
-      const responses = [
-        'Based on your query, I recommend checking soil moisture levels and ensuring proper drainage for optimal crop health. 🌱',
-        'That\'s a great question! For better results, consider implementing crop rotation and using organic fertilizers. 🚜',
-        'I\'m analyzing current weather patterns and soil conditions to provide you with the most accurate farming advice. 📊',
-        'Here are some sustainable farming practices that could benefit your crops significantly. Let me know if you need more details! 🌾',
-      ];
-      
-      const botReply = {
-        id: (Date.now() + 1).toString(),
-        sender: 'bot',
-        text: responses[Math.floor(Math.random() * responses.length)],
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        avatar: ['🌾', '🌱', '🚜', '📊'][Math.floor(Math.random() * 4)]
-      };
-      setMessages((prev) => [...prev, botReply]);
-    }, 1500 + Math.random() * 1000);
-  };
-
-  const pickDocument = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: '*/*',
-        copyToCacheDirectory: true,
-      });
-      
-      if (!result.canceled && result.assets && result.assets[0]) {
-        const asset = result.assets[0];
-        const docMessage = {
-          id: Date.now().toString(),
-          sender: 'user',
-          text: `Shared: ${asset.name}`,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          isDocument: true,
-          fileName: asset.name,
-          fileSize: asset.size,
-        };
-        setMessages((prev) => [...prev, docMessage]);
-        
-        // Bot response to document
-        setTimeout(() => {
-          const botReply = {
-            id: (Date.now() + 2).toString(),
-            sender: 'bot',
-            text: 'I\'ve received your document. Let me analyze it and provide relevant farming insights based on the content. 📄✨',
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            avatar: '📄'
-          };
-          setMessages((prev) => [...prev, botReply]);
-        }, 1000);
-      }
-    } catch (err) {
-      console.error('Error picking document:', err);
-    }
-  };
+      }),
+      Animated.spring(animatedValues.inputContainer, {
+        toValue: 1,
+        delay: 400,
+        tension: 50,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+    ]).start()
+  }, [])
 
   useEffect(() => {
-    scrollViewRef.current?.scrollToEnd({ animated: true });
-  }, [messages, isTyping]);
+    scrollToBottom()
+  }, [messages])
 
-  const TypingIndicator = () => (
-    <Animated.View 
-      style={[styles.messageContainer, styles.messageLeft]}
-      entering={() => ({
-        opacity: fadeAnim,
-        transform: [{ translateY: slideAnim }]
-      })}
-    >
-      <View style={styles.botAvatarContainer}>
-        <LinearGradient
-          colors={[COLORS.secondary, COLORS.accent]}
-          style={styles.botAvatar}
-        >
-          <Bot size={16} color={COLORS.primary} />
-        </LinearGradient>
-      </View>
-      <View style={[styles.messageBubble, styles.botBubble]}>
-        <View style={styles.typingContainer}>
-          <Text style={styles.typingText}>Krishi Sakhi is thinking</Text>
-          <View style={styles.dotContainer}>
-            <View style={[styles.dot, styles.dot1]} />
-            <View style={[styles.dot, styles.dot2]} />
-            <View style={[styles.dot, styles.dot3]} />
-          </View>
-        </View>
-      </View>
-    </Animated.View>
-  );
+  const scrollToBottom = () => {
+    if (scrollViewRef.current) {
+      scrollViewRef.current.scrollToEnd({ animated: true })
+    }
+  }
 
-  const formatFileSize = (bytes) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
+  const handleSendMessage = () => {
+    if (inputText.trim() === "") return
+
+    const newMessage = {
+      id: Date.now(),
+      text: inputText,
+      sender: "user",
+      timestamp: new Date(),
+      type: "text"
+    }
+
+    setMessages(prev => [...prev, newMessage])
+    setInputText("")
+    
+    // Simulate bot response
+    simulateBotResponse(inputText)
+  }
+
+  const simulateBotResponse = async (userMessage) => {
+    setIsTyping(true)
+    
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    
+    const responses = {
+      greeting: "Namaste! It's a beautiful day for farming! What would you like to know? 🌱",
+      weather: "The weather looks perfect for your crops today! Temperature is 24°C with 68% humidity. Ideal for wheat cultivation. ☀️",
+      pest: "For pest control, I recommend neem oil spray. Mix 5ml neem oil with 1 liter water and spray every 7 days. 🐛",
+      fertilizer: "Based on your soil test, use NPK 10:26:26 fertilizer at 100kg per acre for better yield. 🌿",
+      default: "I understand you're asking about farming techniques. Could you provide more details so I can give precise advice? 📝"
+    }
+
+    const message = userMessage.toLowerCase()
+    let response = responses.default
+
+    if (message.includes('hello') || message.includes('hi') || message.includes('namaste')) {
+      response = responses.greeting
+    } else if (message.includes('weather') || message.includes('rain')) {
+      response = responses.weather
+    } else if (message.includes('pest') || message.includes('insect')) {
+      response = responses.pest
+    } else if (message.includes('fertilizer') || message.includes('nutrient')) {
+      response = responses.fertilizer
+    }
+
+    const botMessage = {
+      id: Date.now() + 1,
+      text: response,
+      sender: "bot",
+      timestamp: new Date(),
+      type: "text"
+    }
+
+    setMessages(prev => [...prev, botMessage])
+    setIsTyping(false)
+  }
+
+  const pickImage = async (source) => {
+    let result
+    try {
+      if (source === 'camera') {
+        const permissionResult = await ImagePicker.requestCameraPermissionsAsync()
+        if (!permissionResult.granted) {
+          Alert.alert("Permission required", "Camera permission is needed to take photos")
+          return
+        }
+        result = await ImagePicker.launchCameraAsync({
+          allowsEditing: true,
+          aspect: [4, 3],
+          quality: 0.8,
+        })
+      } else {
+        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
+        if (!permissionResult.granted) {
+          Alert.alert("Permission required", "Gallery permission is needed to select images")
+          return
+        }
+        result = await ImagePicker.launchImageLibraryAsync({
+          allowsEditing: true,
+          aspect: [4, 3],
+          quality: 0.8,
+        })
+      }
+
+      if (!result.canceled) {
+        const imageUri = result.assets[0].uri
+        setSelectedImage(imageUri)
+        
+        const imageMessage = {
+          id: Date.now(),
+          image: imageUri,
+          sender: "user",
+          timestamp: new Date(),
+          type: "image",
+          text: "I'm sharing an image for analysis"
+        }
+
+        setMessages(prev => [...prev, imageMessage])
+        analyzeImage(imageUri)
+      }
+    } catch (error) {
+      Alert.alert("Error", "Failed to select image")
+    }
+  }
+
+  const analyzeImage = async (imageUri) => {
+    setIsTyping(true)
+    
+    await new Promise(resolve => setTimeout(resolve, 2000))
+    
+    const analysisMessage = {
+      id: Date.now() + 1,
+      text: "🔍 Analyzing your image... I can see this looks like a healthy crop! The leaves show good color. However, I notice some signs that might need attention. Could you tell me more about what you're observing?",
+      sender: "bot",
+      timestamp: new Date(),
+      type: "text"
+    }
+
+    setMessages(prev => [...prev, analysisMessage])
+    setIsTyping(false)
+  }
+
+  const startRecording = async () => {
+    try {
+      const permission = await Audio.requestPermissionsAsync()
+      if (permission.status !== 'granted') return
+
+      setIsRecording(true)
+      
+      // Simulate recording process
+      setTimeout(() => {
+        stopRecording()
+      }, 3000)
+    } catch (error) {
+      Alert.alert("Error", "Failed to start recording")
+    }
+  }
+
+  const stopRecording = async () => {
+    setIsRecording(false)
+    
+    const voiceMessage = {
+      id: Date.now(),
+      text: "[Voice message transcribed] I need help with my wheat crop showing yellow spots on leaves",
+      sender: "user",
+      timestamp: new Date(),
+      type: "voice"
+    }
+
+    setMessages(prev => [...prev, voiceMessage])
+    simulateBotResponse("yellow spots wheat leaves")
+  }
+
+  const formatTime = (date) => {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+
+  const getAnimatedStyle = (anim) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [30, 0],
+        }),
+      },
+    ],
+  })
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.darkGreen} />
-      
-      {/* Enhanced Header */}
-      <LinearGradient
-        colors={[COLORS.darkGreen, COLORS.secondary]}
-        style={styles.header}
-      >
-        <Animated.View 
-          style={[
-            styles.headerContent,
-            {
-              opacity: fadeAnim,
-              transform: [{ translateY: slideAnim }]
-            }
-          ]}
-        >
-          <LinearGradient
-            colors={[COLORS.accent, COLORS.warmBrown]}
-            style={styles.headerAvatar}
-          >
-            <Text style={styles.headerAvatarIcon}>🌾</Text>
-          </LinearGradient>
-          <View style={styles.headerText}>
-            <Text style={styles.headerTitle}>Krishi Sakhi</Text>
-            <View style={styles.statusContainer}>
-              <View style={styles.statusDot} />
-              <Text style={styles.headerSubtitle}>AI Farm Assistant • Online</Text>
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+
+      {/* Header */}
+      <Animated.View style={[styles.header, getAnimatedStyle(animatedValues.header)]}>
+        <View style={styles.headerContent}>
+          <View style={styles.headerLeft}>
+            <TouchableOpacity style={styles.backButton}>
+              <Text style={styles.backIcon}>←</Text>
+            </TouchableOpacity>
+            <View>
+              <Text style={styles.headerTitle}>Krishi Sakhi AI</Text>
+              <Text style={styles.headerSubtitle}>Your Farming Assistant</Text>
             </View>
           </View>
-          <TouchableOpacity style={styles.headerButton}>
-            <MoreVertical size={20} color={COLORS.primary} />
+          <TouchableOpacity style={styles.helpButton}>
+            <Text style={styles.helpIcon}>❓</Text>
           </TouchableOpacity>
-        </Animated.View>
-      </LinearGradient>
+        </View>
+      </Animated.View>
 
-      {/* Chat Messages */}
-      <ScrollView
-        style={styles.chatContainer}
-        contentContainerStyle={styles.chatContent}
-        ref={scrollViewRef}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView 
+        style={styles.keyboardAvoid}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <Animated.View
-          style={{
-            opacity: fadeAnim,
-            transform: [{ translateY: slideAnim }]
-          }}
-        >
-          {messages.map((item, index) => {
-            const isUser = item.sender === 'user';
-            return (
+        {/* Chat Messages */}
+        <Animated.View style={[styles.chatContainer, getAnimatedStyle(animatedValues.chatContainer)]}>
+          <ScrollView 
+            ref={scrollViewRef}
+            style={styles.messagesContainer}
+            showsVerticalScrollIndicator={false}
+          >
+            {messages.map((message) => (
               <View
-                key={item.id}
+                key={message.id}
                 style={[
-                  styles.messageContainer,
-                  isUser ? styles.messageRight : styles.messageLeft
+                  styles.messageBubble,
+                  message.sender === "user" ? styles.userMessage : styles.botMessage,
                 ]}
               >
-                {!isUser && (
-                  <View style={styles.botAvatarContainer}>
-                    <LinearGradient
-                      colors={[COLORS.secondary, COLORS.accent]}
-                      style={styles.botAvatar}
-                    >
-                      {item.avatar ? (
-                        <Text style={styles.botAvatarEmoji}>{item.avatar}</Text>
-                      ) : (
-                        <Bot size={16} color={COLORS.primary} />
-                      )}
-                    </LinearGradient>
+                {message.sender === "bot" && (
+                  <View style={styles.botAvatar}>
+                    <Text style={styles.botIcon}>🌾</Text>
                   </View>
                 )}
                 
                 <View style={[
-                  styles.messageBubble,
-                  isUser ? styles.userBubble : styles.botBubble
+                  styles.messageContent,
+                  message.sender === "user" ? styles.userContent : styles.botContent
                 ]}>
-                  {item.isDocument ? (
-                    <View style={styles.documentContainer}>
-                      <View style={styles.documentIconContainer}>
-                        <FileText size={20} color={COLORS.accent} />
-                      </View>
-                      <View style={styles.documentInfo}>
-                        <Text style={styles.documentName}>{item.fileName}</Text>
-                        {item.fileSize && (
-                          <Text style={styles.documentSize}>
-                            {formatFileSize(item.fileSize)}
-                          </Text>
-                        )}
-                      </View>
-                    </View>
-                  ) : (
-                    <Text style={[
-                      styles.messageText,
-                      isUser ? styles.userMessageText : styles.botMessageText
-                    ]}>
-                      {item.text}
-                    </Text>
+                  {message.type === "image" && message.image && (
+                    <Image source={{ uri: message.image }} style={styles.messageImage} />
                   )}
+                  
+                  {message.type === "voice" && (
+                    <View style={styles.voiceMessage}>
+                      <Text style={styles.voiceIcon}>🎤</Text>
+                      <Text style={styles.voiceText}>Voice Message</Text>
+                    </View>
+                  )}
+                  
                   <Text style={[
-                    styles.messageTime,
-                    isUser ? styles.userMessageTime : styles.botMessageTime
+                    styles.messageText,
+                    message.sender === "user" ? styles.userText : styles.botText
                   ]}>
-                    {item.time}
+                    {message.text}
+                  </Text>
+                  
+                  <Text style={styles.timestamp}>
+                    {formatTime(message.timestamp)}
                   </Text>
                 </View>
 
-                {isUser && (
-                  <View style={styles.userAvatarContainer}>
-                    <LinearGradient
-                      colors={[COLORS.accent, COLORS.warmBrown]}
-                      style={styles.userAvatar}
-                    >
-                      <User size={16} color={COLORS.primary} />
-                    </LinearGradient>
+                {message.sender === "user" && (
+                  <View style={styles.userAvatar}>
+                    <Text style={styles.userIcon}>👨‍🌾</Text>
                   </View>
                 )}
               </View>
-            );
-          })}
-          {isTyping && <TypingIndicator />}
+            ))}
+            
+            {isTyping && (
+              <View style={[styles.messageBubble, styles.botMessage]}>
+                <View style={styles.botAvatar}>
+                  <Text style={styles.botIcon}>🌾</Text>
+                </View>
+                <View style={[styles.messageContent, styles.botContent]}>
+                  <View style={styles.typingIndicator}>
+                    <Text style={styles.typingText}>Krishi Sakhi is typing</Text>
+                    <View style={styles.typingDots}>
+                      <View style={styles.dot} />
+                      <View style={styles.dot} />
+                      <View style={styles.dot} />
+                    </View>
+                  </View>
+                </View>
+              </View>
+            )}
+          </ScrollView>
         </Animated.View>
-      </ScrollView>
 
-      {/* Enhanced Input Container */}
-      <View style={styles.inputContainer}>
-        <View style={styles.inputWrapper}>
-          <TouchableOpacity onPress={pickDocument} style={styles.attachButton}>
-            <Paperclip size={20} color={COLORS.secondary} />
+        {/* Input Area */}
+        <Animated.View style={[styles.inputContainer, getAnimatedStyle(animatedValues.inputContainer)]}>
+          <TouchableOpacity 
+            style={styles.attachmentButton}
+            onPress={() => setModalVisible(true)}
+          >
+            <Text style={styles.attachmentIcon}>📎</Text>
           </TouchableOpacity>
           
           <TextInput
-            style={styles.input}
-            placeholder="Ask about crops, weather, farming tips..."
-            placeholderTextColor={COLORS.textMuted}
-            value={input}
-            onChangeText={setInput}
+            style={styles.textInput}
+            value={inputText}
+            onChangeText={setInputText}
+            placeholder="Ask about crops, weather, pests..."
+            placeholderTextColor={COLORS.slate}
             multiline
-            maxLength={500}
-            onSubmitEditing={sendMessage}
-            returnKeyType="send"
           />
           
-          <TouchableOpacity style={styles.micButton}>
-            <Mic size={20} color={COLORS.textMuted} />
+          <TouchableOpacity 
+            style={styles.micButton}
+            onPress={isRecording ? stopRecording : startRecording}
+          >
+            <Text style={[
+              styles.micIcon,
+              isRecording && styles.recordingIcon
+            ]}>
+              {isRecording ? '⏹' : '🎤'}
+            </Text>
+            {isRecording && <View style={styles.recordingPulse} />}
           </TouchableOpacity>
           
           <TouchableOpacity 
-            onPress={sendMessage} 
             style={[
               styles.sendButton,
-              { opacity: input.trim() ? 1 : 0.5 }
+              !inputText.trim() && styles.sendButtonDisabled
             ]}
-            disabled={!input.trim()}
+            onPress={handleSendMessage}
+            disabled={!inputText.trim()}
           >
-            <LinearGradient
-              colors={input.trim() ? [COLORS.accent, COLORS.warmBrown] : [COLORS.border, COLORS.textMuted]}
-              style={styles.sendButtonGradient}
-            >
-              <Send size={18} color={COLORS.primary} />
-            </LinearGradient>
+            <Text style={styles.sendIcon}>➤</Text>
           </TouchableOpacity>
+        </Animated.View>
+      </KeyboardAvoidingView>
+
+      {/* Image Picker Modal */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalVisible}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Share Image</Text>
+            <Text style={styles.modalSubtitle}>I can analyze crop diseases, soil conditions, and more</Text>
+            
+            <View style={styles.modalOptions}>
+              <TouchableOpacity 
+                style={styles.modalOption}
+                onPress={() => {
+                  setModalVisible(false)
+                  pickImage('camera')
+                }}
+              >
+                <View style={[styles.optionIcon, { backgroundColor: COLORS.skyBlue + '15' }]}>
+                  <Text style={styles.optionEmoji}>📷</Text>
+                </View>
+                <Text style={styles.optionText}>Take Photo</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={styles.modalOption}
+                onPress={() => {
+                  setModalVisible(false)
+                  pickImage('gallery')
+                }}
+              >
+                <View style={[styles.optionIcon, { backgroundColor: COLORS.leafGreen + '15' }]}>
+                  <Text style={styles.optionEmoji}>🖼</Text>
+                </View>
+                <Text style={styles.optionText}>Choose from Gallery</Text>
+              </TouchableOpacity>
+            </View>
+            
+            <TouchableOpacity 
+              style={styles.modalCancel}
+              onPress={() => setModalVisible(false)}
+            >
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      </Modal>
     </View>
-  );
-};
+  )
+}
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.bgGradientStart,
   },
+  keyboardAvoid: {
+    flex: 1,
+  },
+  
+  // Header Styles
   header: {
-    paddingTop: Platform.OS === 'ios' ? 50 : 30,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
+    backgroundColor: COLORS.white,
+    paddingTop: Platform.OS === "ios" ? 50 : StatusBar.currentHeight + 10,
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.cloud,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 5,
   },
   headerContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
   },
-  headerAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 4,
+  headerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 15,
   },
-  headerAvatarIcon: {
-    fontSize: 22,
+  backButton: {
+    padding: 5,
   },
-  headerText: {
-    flex: 1,
+  backIcon: {
+    fontSize: 24,
+    color: COLORS.charcoal,
   },
   headerTitle: {
-    color: COLORS.primary,
     fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    backgroundColor: COLORS.online,
-    borderRadius: 4,
-    marginRight: 6,
+    fontWeight: "800",
+    color: COLORS.deepForest,
   },
   headerSubtitle: {
-    color: COLORS.primary,
-    fontSize: 14,
-    opacity: 0.9,
+    fontSize: 11,
+    color: COLORS.slate,
+    marginTop: 2,
   },
-  headerButton: {
-    width: 40,
-    height: 40,
+  helpButton: {
+    padding: 10,
+    backgroundColor: COLORS.cloud,
     borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(254, 250, 224, 0.1)',
   },
+  helpIcon: {
+    fontSize: 20,
+  },
+
+  // Chat Container
   chatContainer: {
     flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 20,
   },
-  chatContent: {
-    padding: 16,
-    paddingBottom: 20,
+  messagesContainer: {
+    flex: 1,
   },
-  messageContainer: {
+
+  // Message Bubbles
+  messageBubble: {
+    flexDirection: "row",
     marginBottom: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: "flex-end",
   },
-  messageLeft: {
-    justifyContent: 'flex-start',
+  userMessage: {
+    justifyContent: "flex-end",
   },
-  messageRight: {
-    justifyContent: 'flex-end',
-  },
-  botAvatarContainer: {
-    marginRight: 8,
-    marginBottom: 4,
+  botMessage: {
+    justifyContent: "flex-start",
   },
   botAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  botAvatarEmoji: {
-    fontSize: 14,
-  },
-  userAvatarContainer: {
-    marginLeft: 8,
-    marginBottom: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.leafGreen,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 8,
   },
   userAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.skyBlue,
+    justifyContent: "center",
+    alignItems: "center",
+    marginLeft: 8,
   },
-  messageBubble: {
-    maxWidth: '75%',
+  botIcon: {
+    fontSize: 18,
+  },
+  userIcon: {
+    fontSize: 18,
+  },
+  messageContent: {
+    maxWidth: "70%",
     padding: 12,
     borderRadius: 18,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  botBubble: {
-    backgroundColor: COLORS.cardLight,
+  botContent: {
+    backgroundColor: COLORS.white,
     borderBottomLeftRadius: 4,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  userBubble: {
-    backgroundColor: COLORS.secondary,
+  userContent: {
+    backgroundColor: COLORS.deepForest,
     borderBottomRightRadius: 4,
   },
   messageText: {
-    fontSize: 16,
-    lineHeight: 22,
-  },
-  botMessageText: {
-    color: COLORS.textPrimary,
-  },
-  userMessageText: {
-    color: COLORS.primary,
-  },
-  messageTime: {
-    fontSize: 12,
-    marginTop: 4,
-    textAlign: 'right',
-  },
-  botMessageTime: {
-    color: COLORS.textMuted,
-  },
-  userMessageTime: {
-    color: COLORS.primary,
-    opacity: 0.8,
-  },
-  documentContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  documentIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  documentInfo: {
-    flex: 1,
-  },
-  documentName: {
     fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: 2,
+    lineHeight: 20,
   },
-  documentSize: {
+  botText: {
+    color: COLORS.charcoal,
+  },
+  userText: {
+    color: COLORS.white,
+  },
+  timestamp: {
+    fontSize: 10,
+    marginTop: 4,
+    opacity: 0.6,
+  },
+
+  // Message Types
+  messageImage: {
+    width: 200,
+    height: 150,
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  voiceMessage: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+    padding: 8,
+    backgroundColor: COLORS.cloud,
+    borderRadius: 8,
+  },
+  voiceIcon: {
+    fontSize: 16,
+    marginRight: 6,
+  },
+  voiceText: {
     fontSize: 12,
-    color: COLORS.textMuted,
+    color: COLORS.slate,
+    fontWeight: "500",
   },
-  typingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
+
+  // Typing Indicator
+  typingIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   typingText: {
-    color: COLORS.textSecondary,
-    fontSize: 14,
-    fontStyle: 'italic',
+    fontSize: 12,
+    color: COLORS.slate,
+    marginRight: 8,
   },
-  dotContainer: {
-    flexDirection: 'row',
-    marginLeft: 12,
+  typingDots: {
+    flexDirection: "row",
   },
   dot: {
-    width: 6,
-    height: 6,
-    backgroundColor: COLORS.accent,
-    borderRadius: 3,
-    marginHorizontal: 2,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.slate,
+    marginHorizontal: 1,
+    opacity: 0.6,
   },
-  dot1: {
-    opacity: 0.4,
-  },
-  dot2: {
-    opacity: 0.7,
-  },
-  dot3: {
-    opacity: 1,
-  },
+
+  // Input Container
   inputContainer: {
-    backgroundColor: COLORS.primary,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    padding: 15,
+    paddingBottom: Platform.OS === "ios" ? 30 : 15,
+    backgroundColor: COLORS.white,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 12,
+    borderTopColor: COLORS.cloud,
   },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    backgroundColor: COLORS.cardLight,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 4,
-    paddingVertical: 4,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+  attachmentButton: {
+    padding: 10,
+    marginRight: 8,
   },
-  attachButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 4,
+  attachmentIcon: {
+    fontSize: 22,
   },
-  input: {
+  textInput: {
     flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    color: COLORS.textPrimary,
     maxHeight: 100,
-    minHeight: 40,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    backgroundColor: COLORS.cloud,
+    borderRadius: 20,
+    fontSize: 14,
+    color: COLORS.charcoal,
   },
   micButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 4,
+    padding: 10,
+    marginHorizontal: 8,
+    position: "relative",
+  },
+  micIcon: {
+    fontSize: 22,
+  },
+  recordingIcon: {
+    color: COLORS.coral,
+  },
+  recordingPulse: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLORS.coral,
   },
   sendButton: {
-    marginLeft: 4,
-  },
-  sendButtonGradient: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: COLORS.leafGreen,
+    justifyContent: "center",
+    alignItems: "center",
   },
-});
+  sendButtonDisabled: {
+    backgroundColor: COLORS.slate,
+    opacity: 0.5,
+  },
+  sendIcon: {
+    fontSize: 18,
+    color: COLORS.white,
+    marginLeft: 2,
+  },
 
-export default ChatScreen;
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "flex-end",
+  },
+  modalContent: {
+    backgroundColor: COLORS.white,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    paddingBottom: Platform.OS === "ios" ? 30 : 20,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: COLORS.charcoal,
+    textAlign: "center",
+    marginBottom: 5,
+  },
+  modalSubtitle: {
+    fontSize: 14,
+    color: COLORS.slate,
+    textAlign: "center",
+    marginBottom: 25,
+  },
+  modalOptions: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    marginBottom: 20,
+  },
+  modalOption: {
+    alignItems: "center",
+    padding: 15,
+  },
+  optionIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  optionEmoji: {
+    fontSize: 24,
+  },
+  optionText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.charcoal,
+  },
+  modalCancel: {
+    padding: 15,
+    alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: COLORS.cloud,
+  },
+  modalCancelText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: COLORS.coral,
+  },
+})
+
+export default ChatbotScreen
