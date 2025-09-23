@@ -13,6 +13,7 @@ import {
   Alert,
   Platform,
 } from "react-native"
+import { useAuth } from '../AuthContext' // <-- Import useAuth
 
 const { width, height } = Dimensions.get("window")
 
@@ -46,6 +47,8 @@ const SettingsScreen = () => {
   const [notifications, setNotifications] = useState(true)
   const [weatherAlerts, setWeatherAlerts] = useState(true)
   const [marketUpdates, setMarketUpdates] = useState(true)
+
+  const { logout } = useAuth() // <-- Get logout from useAuth
 
   const languages = [
     { code: "english", name: "English", native: "English" },
@@ -160,7 +163,8 @@ const SettingsScreen = () => {
           text: "Sign Out", 
           style: "destructive",
           onPress: () => {
-            // Handle sign out
+            // Call logout from useAuth
+            logout();
           }
         },
       ]
@@ -227,7 +231,9 @@ const SettingsScreen = () => {
               <Text style={styles.profileEmail}>john.farmer@krishisakhi.com</Text>
               <Text style={styles.profileFarm}>Ghanji Hills Farm</Text>
             </View>
-           
+            <TouchableOpacity style={styles.editProfileButton}>
+              <Text style={styles.editProfileText}>Edit</Text>
+            </TouchableOpacity>
           </View>
         </Animated.View>
 
@@ -351,7 +357,7 @@ const SettingsScreen = () => {
           <TouchableOpacity style={styles.actionButton} onPress={handleDeleteChat}>
             <View style={styles.actionButtonLeft}>
               <View style={[styles.actionIcon, { backgroundColor: COLORS.coral + "15" }]}>
-                <Text style={styles.actionEmoji}>🗑️</Text>
+                <Text style={styles.actionEmoji}>🗑</Text>
               </View>
               <View>
                 <Text style={styles.actionLabel}>Delete Chat History</Text>
@@ -421,7 +427,7 @@ const SettingsScreen = () => {
           <TouchableOpacity style={styles.actionButton}>
             <View style={styles.actionButtonLeft}>
               <View style={[styles.actionIcon, { backgroundColor: COLORS.skyBlue + "15" }]}>
-                <Text style={styles.actionEmoji}>ℹ️</Text>
+                <Text style={styles.actionEmoji}>ℹ</Text>
               </View>
               <View>
                 <Text style={styles.actionLabel}>About Krishi Sakhi</Text>
