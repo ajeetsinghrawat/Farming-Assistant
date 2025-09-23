@@ -12,15 +12,32 @@ import SettingsScreen from '../screens/SettingsScreen.jsx';
 const { width } = Dimensions.get('window');
 const Tab = createBottomTabNavigator();
 
-// Color Palette
+// Modern Agricultural Color Palette
 const COLORS = {
-  primary: '#fefae0',      // Warm cream
-  secondary: '#606c38',    // Olive green
-  accent: '#dda15e',       // Warm orange
-  darkGreen: '#283618',    // Dark green
-  warmBrown: '#bc6c25',    // Warm brown
-  inactive: '#9ca3af',     // Muted gray
-  shadow: 'rgba(40, 54, 24, 0.15)',
+  // Primary Colors
+  deepForest: "#0A4D3C",      // Deep green for primary actions
+  leafGreen: "#16A34A",       // Vibrant green for success states
+  mintFresh: "#86EFAC",       // Light green for accents
+
+  // Neutral Colors
+  charcoal: "#1F2937",        // Dark text
+  slate: "#64748B",           // Secondary text
+  cloud: "#F1F5F9",           // Light backgrounds
+  white: "#FFFFFF",
+
+  // Accent Colors
+  goldHarvest: "#FCD34D",     // Yellow for highlights
+  skyBlue: "#38BDF8",         // Blue for weather
+  coral: "#FB7185",           // Red for alerts
+  lavender: "#C084FC",        // Purple for special features
+
+  // Background Gradients
+  bgGradientStart: "#FAFAFA",
+  bgGradientEnd: "#F3F4F6",
+
+  // Shadow
+  shadow: 'rgba(10, 77, 60, 0.15)', // based on deepForest
+  inactive: "#64748B", // using slate for inactive
 };
 
 // Custom Tab Button Component with Animation
@@ -79,7 +96,7 @@ const CustomTabButton = ({ children, onPress, accessibilityState }) => {
 
   const animatedBackgroundColor = colorAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ['transparent', COLORS.accent + '20'],
+    outputRange: ['transparent', COLORS.mintFresh + '40'],
   });
 
   const animatedScale = scaleAnim.interpolate({
@@ -131,7 +148,7 @@ const CustomTabBar = ({ state, descriptors, navigation }) => {
   return (
     <View style={styles.tabBarContainer}>
       <LinearGradient
-        colors={[COLORS.primary, 'rgba(254, 250, 224, 0.95)']}
+        colors={[COLORS.bgGradientStart, COLORS.bgGradientEnd]}
         style={styles.tabBarGradient}
       >
         <View style={styles.tabBar}>
@@ -154,12 +171,16 @@ const CustomTabBar = ({ state, descriptors, navigation }) => {
             // Icon mapping
             let iconName;
             let label = route.name;
-            
+
             if (route.name === 'Dashboard') iconName = isFocused ? 'home' : 'home-outline';
             else if (route.name === 'Activity') iconName = isFocused ? 'bar-chart' : 'bar-chart-outline';
             else if (route.name === 'Chat') iconName = isFocused ? 'chatbubbles' : 'chatbubbles-outline';
             else if (route.name === 'Profile') iconName = isFocused ? 'person' : 'person-outline';
             else if (route.name === 'Settings') iconName = isFocused ? 'settings' : 'settings-outline';
+
+            // Color choices
+            let iconColor = isFocused ? COLORS.leafGreen : COLORS.inactive;
+            let labelColor = isFocused ? COLORS.deepForest : COLORS.inactive;
 
             return (
               <CustomTabButton
@@ -171,12 +192,12 @@ const CustomTabBar = ({ state, descriptors, navigation }) => {
                   <Ionicons
                     name={iconName}
                     size={24}
-                    color={isFocused ? COLORS.accent : COLORS.inactive}
+                    color={iconColor}
                   />
                   <Text
                     style={{
                       fontSize: 11,
-                      color: isFocused ? COLORS.darkGreen : COLORS.inactive,
+                      color: labelColor,
                       fontWeight: isFocused ? '700' : '500',
                       transform: [{ scale: isFocused ? 1 : 0.9 }],
                       textAlign: 'center',
@@ -258,7 +279,7 @@ const styles = StyleSheet.create({
     top: 0,
     height: 3,
     width: 30,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.goldHarvest,
     borderRadius: 2,
   },
   decorativeBorder: {
@@ -267,6 +288,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: COLORS.accent + '30',
+    backgroundColor: COLORS.mintFresh + '60',
   },
 });
