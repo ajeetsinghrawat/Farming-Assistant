@@ -19,7 +19,7 @@ const visionClient = new ImageAnnotatorClient({
 });
 
 // Gemini AI client
-const apikey =  "AIzaSyD89yi2pWucxZC42mjEA2AhJJWuJTLeAsU";
+const apikey =  process.env.GEMINI_API_KEY
 const genAI = new GoogleGenerativeAI(apikey);
 const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
 
