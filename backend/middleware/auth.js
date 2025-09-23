@@ -1,35 +1,24 @@
-// middlewares/verifyToken.js
-import admin from "firebase-admin";
-import serviceAccount from "../serviceAccountKey.json" assert { type: "json" };
+import admin from 'firebase-admin';
 
-// Initialize Firebase Admin SDK (only once)
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-  });
-}
-
-// Middleware to verify Firebase ID Token
+// Firebase Auth Middleware renamed to verifyToken
 const verifyToken = async (req, res, next) => {
   try {
+    // Get the token from the Authorization header
     const authHeader = req.headers.authorization;
-    console.log("Auth header:", authHeader);
-
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "No token provided" });
+    console.log(authHeader)
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
     }
+    const idToken = authHeader.split(' ')[1];
 
-    const idToken = authHeader.split(" ")[1];
+    // Verify the token with Firebase Admin SDK
     const decodedToken = await admin.auth().verifyIdToken(idToken);
-
-    // Attach user info to request
     req.firebaseUid = decodedToken.uid;
+    // req.firebaseUid = "abcd";
     req.firebaseUser = decodedToken;
-
     next();
   } catch (error) {
-    console.error("verifyToken error:", error);
-    return res.status(401).json({ error: "Invalid or expired token" });
+    return res.status(401).json({ error: 'Invalid or expired token' });
   }
 };
 
