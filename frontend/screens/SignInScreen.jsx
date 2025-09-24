@@ -154,55 +154,41 @@ export default function PhoneSignInScreen({ navigation }) {
     }
   };
 
-  const confirmVerification = async () => {
-    setError('');
-    if (!verificationCode) {
-      setError('Please enter the verification code sent to your phone.');
-      return;
-    }
-    if (!/^\d{6}$/.test(verificationCode)) {
-      setError('Verification code must be 6 digits.');
-      return;
-    }
 
-    setLoading(true);
-    try {
-      const credential = PhoneAuthProvider.credential(
-        verificationId,
-        verificationCode
-      );
-      const userCredential = await signInWithCredential(auth, credential);
-      
-      // Store authentication state
-      await AsyncStorage.setItem('isAuthenticated', 'true');
-      await AsyncStorage.setItem('userPhone', userCredential.user.phoneNumber);
-      
-      setMessage('Welcome to Krishi Sakhi! 🌱');
-      setIsAuthenticated(true);
+const confirmVerification = async () => {
+  setError('');
+  if (!verificationCode) {
+    setError('Please enter the verification code.');
+    return;
+  }
 
-      const idToken = await userCredential.user.getIdToken();
-      const response = await fetch('https://krishi-sakhi-umuz.onrender.com/api/profile/farmer', {
-        method: 'GET',
-        headers: {
-          'Authorization': 'Bearer ' + idToken,
-          'Content-Type': 'application/json',
-        },
-      });
-
-      const data = await response.json();
-      if (data.error === "Farmer not found") {
-        navigation.navigate('Register', { phoneNumber: '+91' + phoneNumber });
-      } else if (data.id) {
-        // User will be automatically redirected to MainTabs via AuthContext
-      } else {
-        setError('Unexpected response from server. Please try again.');
-      }
-    } catch (error) {
-      setError(getFirebaseErrorMessage(error));
-    } finally {
-      setLoading(false);
-    }
-  };
+  setLoading(true);
+  try {
+    const credential = PhoneAuthProvider.credential(verificationId, verificationCode);
+    const userCredential = await signInWithCredential(auth, credential);
+    const idToken = await userCredential.user.getIdToken();
+    
+    // Store basic auth info
+    await AsyncStorage.setItem('userPhone', userCredential.user.phoneNumber);
+    await AsyncStorage.setItem('userIdToken', idToken);
+    await AsyncStorage.setItem('isAuthenticated', 'true');
+    
+    // Store minimal user data
+    const userData = {
+      phoneNumber: userCredential.user.phoneNumber,
+      uid: userCredential.user.uid
+    };
+    await AsyncStorage.setItem('userData', JSON.stringify(userData));
+    
+    // Set authentication state - this will trigger the account check in AppNavigator
+    setIsAuthenticated(true);
+    
+  } catch (error) {
+    console.error('Verification error:', error);
+    setError(getFirebaseErrorMessage(error));
+    setLoading(false);
+  }
+};
 
   const getAnimatedStyle = () => ({
     opacity: fadeAnim,

@@ -12,13 +12,14 @@ import {
   Dimensions,
   StatusBar,
   Platform,
+  ActivityIndicator,
 } from "react-native"
 import * as ImagePicker from "expo-image-picker"
 import { LinearGradient } from "expo-linear-gradient"
+import { useAuth } from "../AuthContext"
 
 const { width } = Dimensions.get("window")
 
-// Using the same color palette from dashboard
 const COLORS = {
   deepForest: "#0A4D3C",
   leafGreen: "#16A34A",
@@ -35,52 +36,43 @@ const COLORS = {
   bgGradientEnd: "#F3F4F6",
 }
 
-// Sample farmer data
-const sampleFarmer = {
-  name: "Rajesh Kumar",
-  email: "rajesh.kumar@example.com",
-  phone: "+91 9876543210",
-  age: 42,
-  language: "ml",
-  experience: "15 years",
-  district: "Thrissur",
-  state: "Kerala",
-  village: "Puzhakal",
-  pincode: "680553",
-  profilePic: null,
-  farms: [
-    {
-      coordinates: { lat: 10.5276, lng: 76.2144 },
-      landSize: 8,
-      landUnit: "acre",
-      soilType: "Laterite",
-      waterSource: "Well & Rainwater",
-      irrigationType: "Drip Irrigation",
-      organicPractices: true,
-      fertilizers: ["Vermicompost", "Neem Cake"],
-      pesticides: ["Neem Oil", "Garlic Extract"],
-      primaryCrops: ["Rice", "Coconut"],
-      secondaryCrops: ["Banana", "Vegetables"],
-      seasonalPattern: "Kharif & Rabi",
-    },
-    {
-      coordinates: { lat: 10.5280, lng: 76.2150 },
-      landSize: 5,
-      landUnit: "acre",
-      soilType: "Clay Loam",
-      waterSource: "Canal",
-      irrigationType: "Sprinkler",
-      organicPractices: false,
-      fertilizers: ["Urea", "DAP"],
-      pesticides: ["Chemical Pesticides"],
-      primaryCrops: ["Sugarcane", "Turmeric"],
-      secondaryCrops: ["Ginger", "Chilli"],
-      seasonalPattern: "Kharif",
-    }
-  ]
+// Transform API data to match the component's expected structure
+const transformApiData = (apiData) => {
+  // Get the first farm or create empty farm data
+  const farmData = apiData.farms && apiData.farms.length > 0 ? apiData.farms[0] : null
+  
+  return {
+    firebaseUid: apiData.farmer.firebaseUid,
+    name: apiData.farmer.name,
+    email: apiData.farmer.email,
+    phone: apiData.farmer.phone,
+    address: apiData.farmer.address,
+    state: apiData.farmer.state,
+    district: apiData.farmer.district,
+    pincode: apiData.farmer.pincode,
+    profilePic: null,
+    farm: farmData ? {
+      id: farmData.id,
+      name: farmData.name || "My Farm",
+      coordinates: farmData.coordinates,
+      landSize: farmData.area,
+      landUnit: farmData.landUnit || "acre",
+      soilType: farmData.soilType,
+      waterSource: farmData.waterSource || "Well & Rainwater",
+      irrigationType: farmData.irrigationType,
+      organicPractices: farmData.organicPractices ?? true,
+      fertilizers: farmData.fertilizers || ["Vermicompost", "Neem Cake"],
+      pesticides: farmData.pesticides || ["Neem Oil", "Garlic Extract"],
+      primaryCrops: farmData.primaryCrops || (farmData.cropType ? [farmData.cropType] : []),
+      secondaryCrops: farmData.secondaryCrops || [],
+      seasonalPattern: farmData.seasonalPattern || "Kharif & Rabi",
+      createdAt: farmData.createdAt,
+      updatedAt: farmData.updatedAt
+    } : null
+  }
 }
 
-const ProfileField = ({ label, value, editable, onChange, placeholder, multiline = false, style }) => (
+const ProfileField = ({ label, value, editable, onChange, placeholder, multiline = false, style, keyboardType = "default" }) => (
   <View style={[styles.fieldContainer, style]}>
     <Text style={styles.fieldLabel}>{label}</Text>
     <TextInput
@@ -95,11 +87,12 @@ const ProfileField = ({ label, value, editable, onChange, placeholder, multiline
       placeholder={placeholder}
       placeholderTextColor={COLORS.slate}
       multiline={multiline}
+      keyboardType={keyboardType}
     />
   </View>
 )
 
-const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
+const FarmSection = ({ farm, isEditing, onEdit, onChange, onSave, onDelete }) => {
   const fadeAnim = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
@@ -110,16 +103,24 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
     }).start()
   }, [])
 
+  if (!farm) {
+    return (
+      <View style={styles.noFarmContainer}>
+        <Text style={styles.noFarmText}>No farm information available</Text>
+        <Text style={styles.noFarmSubtext}>Add your farm details to get personalized recommendations</Text>
+      </View>
+    )
+  }
+
   return (
     <Animated.View style={[styles.farmCard, { opacity: fadeAnim }]}>
       <LinearGradient
         colors={[COLORS.white, COLORS.cloud]}
         style={styles.farmCardContent}
       >
-        {/* Farm Header */}
         <View style={styles.farmHeader}>
           <View style={styles.farmBadge}>
-            <Text style={styles.farmBadgeText}>Farm {index + 1}</Text>
+            <Text style={styles.farmBadgeText}>{farm.name}</Text>
             <View style={[
               styles.organicIndicator,
               { backgroundColor: farm.organicPractices ? COLORS.leafGreen : COLORS.slate }
@@ -132,25 +133,35 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
           <View style={styles.farmActions}>
             <TouchableOpacity 
               style={[styles.actionButton, styles.editButton]}
-              onPress={onEdit}
+              onPress={isEditing ? onSave : onEdit}
             >
               <Text style={styles.actionIcon}>{isEditing ? "💾" : "✏️"}</Text>
             </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.actionButton, styles.deleteButton]}
-              onPress={onDelete}
-            >
-              <Text style={styles.actionIcon}>🗑️</Text>
-            </TouchableOpacity>
+            {isEditing && (
+              <TouchableOpacity 
+                style={[styles.actionButton, styles.deleteButton]}
+                onPress={onDelete}
+              >
+                <Text style={styles.actionIcon}>🗑️</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
-        {/* Farm Details */}
         <View style={styles.farmDetails}>
           <View style={styles.detailRow}>
             <View style={styles.detailItem}>
               <Text style={styles.detailLabel}>Land Size</Text>
-              <Text style={styles.detailValue}>{farm.landSize} {farm.landUnit}</Text>
+              {isEditing ? (
+                <TextInput
+                  style={styles.editInput}
+                  value={farm.landSize?.toString() || ""}
+                  onChangeText={(val) => onChange("landSize", val.replace(/[^0-9.]/g, ""))}
+                  keyboardType="numeric"
+                />
+              ) : (
+                <Text style={styles.detailValue}>{farm.landSize} {farm.landUnit}</Text>
+              )}
             </View>
             <View style={styles.detailItem}>
               <Text style={styles.detailLabel}>Soil Type</Text>
@@ -158,7 +169,7 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
                 <TextInput
                   style={styles.editInput}
                   value={farm.soilType}
-                  onChangeText={(val) => onChange(index, "soilType", val)}
+                  onChangeText={(val) => onChange("soilType", val)}
                 />
               ) : (
                 <Text style={styles.detailValue}>{farm.soilType}</Text>
@@ -173,7 +184,7 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
                 <TextInput
                   style={styles.editInput}
                   value={farm.waterSource}
-                  onChangeText={(val) => onChange(index, "waterSource", val)}
+                  onChangeText={(val) => onChange("waterSource", val)}
                 />
               ) : (
                 <Text style={styles.detailValue}>{farm.waterSource}</Text>
@@ -185,7 +196,7 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
                 <TextInput
                   style={styles.editInput}
                   value={farm.irrigationType}
-                  onChangeText={(val) => onChange(index, "irrigationType", val)}
+                  onChangeText={(val) => onChange("irrigationType", val)}
                 />
               ) : (
                 <Text style={styles.detailValue}>{farm.irrigationType}</Text>
@@ -193,7 +204,6 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
             </View>
           </View>
 
-          {/* Crops Section */}
           <View style={styles.cropsSection}>
             <Text style={styles.sectionSubtitle}>Crops Cultivated</Text>
             <View style={styles.cropsContainer}>
@@ -203,7 +213,8 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
                   <TextInput
                     style={styles.editInput}
                     value={farm.primaryCrops.join(", ")}
-                    onChangeText={(val) => onChange(index, "primaryCrops", val.split(",").map(s => s.trim()))}
+                    onChangeText={(val) => onChange("primaryCrops", val.split(",").map(s => s.trim()))}
+                    placeholder="Enter crops separated by commas"
                   />
                 ) : (
                   <View style={styles.cropTags}>
@@ -212,6 +223,9 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
                         <Text style={styles.cropTagText}>{crop}</Text>
                       </View>
                     ))}
+                    {farm.primaryCrops.length === 0 && (
+                      <Text style={styles.placeholderText}>No crops added</Text>
+                    )}
                   </View>
                 )}
               </View>
@@ -221,7 +235,8 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
                   <TextInput
                     style={styles.editInput}
                     value={farm.secondaryCrops.join(", ")}
-                    onChangeText={(val) => onChange(index, "secondaryCrops", val.split(",").map(s => s.trim()))}
+                    onChangeText={(val) => onChange("secondaryCrops", val.split(",").map(s => s.trim()))}
+                    placeholder="Enter crops separated by commas"
                   />
                 ) : (
                   <View style={styles.cropTags}>
@@ -230,23 +245,26 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
                         <Text style={styles.cropTagText}>{crop}</Text>
                       </View>
                     ))}
+                    {farm.secondaryCrops.length === 0 && (
+                      <Text style={styles.placeholderText}>No crops added</Text>
+                    )}
                   </View>
                 )}
               </View>
             </View>
           </View>
 
-          {/* Seasonal Pattern */}
           <View style={styles.seasonalSection}>
             <Text style={styles.detailLabel}>Seasonal Pattern</Text>
             {isEditing ? (
               <TextInput
                 style={styles.editInput}
                 value={farm.seasonalPattern}
-                onChangeText={(val) => onChange(index, "seasonalPattern", val)}
+                onChangeText={(val) => onChange("seasonalPattern", val)}
+                placeholder="Enter seasonal pattern"
               />
             ) : (
-              <Text style={styles.seasonalText}>{farm.seasonalPattern}</Text>
+              <Text style={styles.seasonalText}>{farm.seasonalPattern || "Not specified"}</Text>
             )}
           </View>
         </View>
@@ -256,26 +274,99 @@ const FarmCard = ({ farm, index, isEditing, onEdit, onDelete, onChange }) => {
 }
 
 export default function ProfilePage() {
-  const [farmer, setFarmer] = useState(sampleFarmer)
+  const [farmer, setFarmer] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
   const [editingProfile, setEditingProfile] = useState(false)
-  const [editingFarmIndex, setEditingFarmIndex] = useState(null)
+  const [editingFarm, setEditingFarm] = useState(false)
+  const [saving, setSaving] = useState(false)
   const fadeAnim = useRef(new Animated.Value(0)).current
   const slideAnim = useRef(new Animated.Value(30)).current
+  
+  const { user, getFreshToken, logout } = useAuth()
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-    ]).start()
-  }, [])
+    if (user) {
+      fetchProfileData()
+    } else {
+      setLoading(false)
+      setError("Please login to view your profile")
+    }
+  }, [user])
+
+  const makeAuthenticatedRequest = async (url, options = {}) => {
+    try {
+      if (!user) {
+        throw new Error("No authenticated user");
+      }
+
+      const token = await getFreshToken();
+      
+      const response = await fetch(url, {
+        ...options,
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Content-Type': 'application/json',
+          ...options.headers,
+        },
+      });
+
+      return response;
+    } catch (error) {
+      console.error('API request failed:', error);
+      throw error;
+    }
+  };
+
+  const fetchProfileData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const response = await makeAuthenticatedRequest('https://krishi-sakhi-umuz.onrender.com/api/profile');
+      
+      if (response.status === 404) {
+        const responseText = await response.text();
+        if (responseText.toLowerCase().includes('unauthorized') || 
+            responseText.toLowerCase().includes('token') ||
+            responseText.toLowerCase().includes('auth')) {
+          throw new Error("Authentication failed. Your session may have expired.");
+        }
+        throw new Error("Profile endpoint not found or user profile doesn't exist.");
+      }
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch profile: ${response.status} ${response.statusText}`);
+      }
+
+      const apiData = await response.json();
+      const transformedData = transformApiData(apiData);
+      setFarmer(transformedData);
+
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+      ]).start();
+
+    } catch (err) {
+      setError(err.message);
+      if (!err.message.toLowerCase().includes('auth') && 
+          !err.message.toLowerCase().includes('token') &&
+          !err.message.toLowerCase().includes('session')) {
+        Alert.alert("Error", err.message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const pickProfileImage = async () => {
     try {
@@ -300,19 +391,22 @@ export default function ProfilePage() {
     }
   }
 
-  const handleFarmChange = (index, field, value) => {
-    const updatedFarms = [...farmer.farms]
-    updatedFarms[index][field] = value
-    setFarmer({ ...farmer, farms: updatedFarms })
+  const handleFarmChange = (field, value) => {
+    setFarmer({ 
+      ...farmer, 
+      farm: { ...farmer.farm, [field]: value }
+    })
   }
 
-  const addNewFarm = () => {
+  const createNewFarm = () => {
     const newFarm = {
+      id: `temp-${Date.now()}`,
+      name: "My Farm",
       coordinates: { lat: 0, lng: 0 },
       landSize: 0,
       landUnit: "acre",
       soilType: "",
-      waterSource: "",
+      waterSource: "Well & Rainwater",
       irrigationType: "",
       organicPractices: false,
       fertilizers: [],
@@ -320,37 +414,154 @@ export default function ProfilePage() {
       primaryCrops: [],
       secondaryCrops: [],
       seasonalPattern: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     }
-    setFarmer({ ...farmer, farms: [...farmer.farms, newFarm] })
-    setEditingFarmIndex(farmer.farms.length)
+    setFarmer({ ...farmer, farm: newFarm })
+    setEditingFarm(true)
   }
 
-  const deleteFarm = (index) => {
+  const deleteFarm = () => {
     Alert.alert(
       "Delete Farm",
-      "Are you sure you want to delete this farm? This action cannot be undone.",
+      "Are you sure you want to delete your farm data? This action cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
           style: "destructive",
           onPress: () => {
-            const updatedFarms = farmer.farms.filter((_, i) => i !== index)
-            setFarmer({ ...farmer, farms: updatedFarms })
-            if (editingFarmIndex === index) {
-              setEditingFarmIndex(null)
-            }
+            setFarmer({ ...farmer, farm: null })
+            setEditingFarm(false)
           },
         },
       ]
     )
   }
 
-  const saveProfile = () => {
-    setEditingProfile(false)
-    setEditingFarmIndex(null)
-    // Here you would typically send data to your backend
-    Alert.alert("Success", "Profile updated successfully!")
+  // Save only farmer details
+  const saveFarmerProfile = async () => {
+    try {
+      setSaving(true)
+
+      const farmerData = {
+        name: farmer.name,
+        email: farmer.email,
+        phone: farmer.phone,
+        address: farmer.address,
+        state: farmer.state,
+        district: farmer.district,
+        pincode: farmer.pincode,
+      }
+
+      const farmerResponse = await makeAuthenticatedRequest(
+        'https://krishi-sakhi-umuz.onrender.com/api/profile/farmer',
+        {
+          method: 'PUT',
+          body: JSON.stringify(farmerData),
+        }
+      )
+
+      if (!farmerResponse.ok) {
+        throw new Error(`Failed to update farmer details: ${farmerResponse.status}`)
+      }
+
+      await fetchProfileData()
+      setEditingProfile(false)
+      Alert.alert("Success", "Profile updated successfully!")
+
+    } catch (err) {
+      Alert.alert("Error", err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Save farm data only
+  const saveFarmData = async () => {
+    try {
+      setSaving(true)
+      
+      if (!farmer.farm) {
+        throw new Error("No farm data to save")
+      }
+
+      if (!farmer.farm.id || farmer.farm.id.toString().startsWith('temp-')) {
+        throw new Error("Cannot update farm: missing or invalid farm ID");
+      }
+
+      const farmPayload = {
+        name: farmer.farm.name,
+        coordinates: farmer.farm.coordinates,
+        area: farmer.farm.landSize,
+        landUnit: farmer.farm.landUnit,
+        soilType: farmer.farm.soilType,
+        waterSource: farmer.farm.waterSource,
+        irrigationType: farmer.farm.irrigationType,
+        organicPractices: farmer.farm.organicPractices,
+        fertilizers: farmer.farm.fertilizers,
+        pesticides: farmer.farm.pesticides,
+        primaryCrops: farmer.farm.primaryCrops,
+        secondaryCrops: farmer.farm.secondaryCrops,
+        seasonalPattern: farmer.farm.seasonalPattern,
+      };
+
+      const farmResponse = await makeAuthenticatedRequest(
+        `https://krishi-sakhi-umuz.onrender.com/api/profile/farm/${farmer.farm.id}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(farmPayload),
+        }
+      );
+
+      if (!farmResponse.ok) {
+        throw new Error(`Failed to update farm: ${farmResponse.status}`)
+      }
+
+      await fetchProfileData()
+      setEditingFarm(false)
+      Alert.alert("Success", "Farm updated successfully!")
+    } catch (err) {
+      Alert.alert("Error", err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      Alert.alert("Logout Error", "Failed to logout. Please try again.");
+    }
+  };
+
+  if (loading && !farmer) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.leafGreen} />
+        <Text style={styles.loadingText}>Loading profile...</Text>
+      </View>
+    )
+  }
+
+  if (error && !farmer) {
+    return (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>Error loading profile</Text>
+        <Text style={styles.errorSubtext}>{error}</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={fetchProfileData}>
+          <Text style={styles.retryButtonText}>Retry</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+          <Text style={styles.logoutButtonText}>Logout</Text>
+        </TouchableOpacity>
+      </View>
+    )
+  }
+
+  if (!farmer) {
+    return null
   }
 
   return (
@@ -375,14 +586,13 @@ export default function ProfilePage() {
             <View style={styles.headerContent}>
               <TouchableOpacity onPress={pickProfileImage} style={styles.profileImageContainer}>
                 <Image
-  source={
-    farmer.profilePic
-      ? { uri: farmer.profilePic }
-      : require("../assets/default-avatar.png")
-  }
-  style={styles.profileImage}
-/>
-
+                  source={
+                    farmer.profilePic
+                      ? { uri: farmer.profilePic }
+                      : require("../assets/default-avatar.png")
+                  }
+                  style={styles.profileImage}
+                />
                 <View style={styles.editImageOverlay}>
                   <Text style={styles.editImageText}>📷</Text>
                 </View>
@@ -391,22 +601,29 @@ export default function ProfilePage() {
               <View style={styles.profileInfo}>
                 <Text style={styles.farmerName}>{farmer.name}</Text>
                 <Text style={styles.farmerLocation}>
-                  {farmer.village}, {farmer.district}, {farmer.state}
+                  {farmer.district}, {farmer.state}
                 </Text>
-                <Text style={styles.farmerExperience}>{farmer.experience} of farming experience</Text>
+                <Text style={styles.farmerExperience}>
+                  {farmer.farm ? "1 farm registered" : "No farm registered"}
+                </Text>
               </View>
 
               <TouchableOpacity 
                 style={styles.editProfileButton}
-                onPress={editingProfile ? saveProfile : () => setEditingProfile(true)}
+                onPress={editingProfile ? saveFarmerProfile : () => setEditingProfile(true)}
+                disabled={saving}
               >
                 <LinearGradient
-                  colors={[COLORS.goldHarvest, COLORS.lightAccent]}
+                  colors={[COLORS.goldHarvest, COLORS.coral]}
                   style={styles.editButtonGradient}
                 >
-                  <Text style={styles.editButtonText}>
-                    {editingProfile ? "💾 Save" : "✏️ Edit"}
-                  </Text>
+                  {saving && editingProfile ? (
+                    <ActivityIndicator size="small" color={COLORS.white} />
+                  ) : (
+                    <Text style={styles.editButtonText}>
+                      {editingProfile ? "💾 Save" : "✏️ Edit"}
+                    </Text>
+                  )}
                 </LinearGradient>
               </TouchableOpacity>
             </View>
@@ -448,53 +665,14 @@ export default function ProfilePage() {
                 keyboardType="phone-pad"
               />
 
-              <View style={styles.row}>
-                <ProfileField
-                  label="Age"
-                  value={farmer.age?.toString()}
-                  editable={editingProfile}
-                  onChange={(val) => setFarmer({ ...farmer, age: parseInt(val) || 0 })}
-                  placeholder="35"
-                  keyboardType="numeric"
-                  style={{ flex: 1, marginRight: 10 }}
-                />
-                <ProfileField
-                  label="Language"
-                  value={farmer.language}
-                  editable={editingProfile}
-                  onChange={(val) => setFarmer({ ...farmer, language: val })}
-                  placeholder="ml"
-                  style={{ flex: 1 }}
-                />
-              </View>
-
               <ProfileField
-                label="Farming Experience"
-                value={farmer.experience}
+                label="Address"
+                value={farmer.address}
                 editable={editingProfile}
-                onChange={(val) => setFarmer({ ...farmer, experience: val })}
-                placeholder="15 years"
+                onChange={(val) => setFarmer({ ...farmer, address: val })}
+                placeholder="Enter your address"
+                multiline={true}
               />
-
-              <View style={styles.row}>
-                <ProfileField
-                  label="Village"
-                  value={farmer.village}
-                  editable={editingProfile}
-                  onChange={(val) => setFarmer({ ...farmer, village: val })}
-                  placeholder="Puzhakal"
-                  style={{ flex: 1, marginRight: 10 }}
-                />
-                <ProfileField
-                  label="Pincode"
-                  value={farmer.pincode}
-                  editable={editingProfile}
-                  onChange={(val) => setFarmer({ ...farmer, pincode: val })}
-                  placeholder="680553"
-                  keyboardType="numeric"
-                  style={{ flex: 1 }}
-                />
-              </View>
 
               <View style={styles.row}>
                 <ProfileField
@@ -514,41 +692,66 @@ export default function ProfilePage() {
                   style={{ flex: 1 }}
                 />
               </View>
+
+              <ProfileField
+                label="Pincode"
+                value={farmer.pincode}
+                editable={editingProfile}
+                onChange={(val) => setFarmer({ ...farmer, pincode: val })}
+                placeholder="680553"
+                keyboardType="numeric"
+              />
             </View>
           </View>
 
-          {/* Farms Section */}
+          {/* Farm Section */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <View>
-                <Text style={styles.sectionTitle}>My Farms</Text>
+                <Text style={styles.sectionTitle}>My Farm</Text>
                 <Text style={styles.sectionSubtitle}>
-                  {farmer.farms.length} farm{farmer.farms.length !== 1 ? 's' : ''} registered
+                  {farmer.farm ? "Farm details" : "Add your farm information"}
                 </Text>
               </View>
-              <TouchableOpacity style={styles.addFarmButton} onPress={addNewFarm}>
-                <LinearGradient
-                  colors={[COLORS.leafGreen, COLORS.mintFresh]}
-                  style={styles.addFarmGradient}
+              {!farmer.farm ? (
+                <TouchableOpacity style={styles.addFarmButton} onPress={createNewFarm}>
+                  <LinearGradient
+                    colors={[COLORS.leafGreen, COLORS.mintFresh]}
+                    style={styles.addFarmGradient}
+                  >
+                    <Text style={styles.addFarmText}>+ Add Farm</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity 
+                  style={styles.addFarmButton} 
+                  onPress={editingFarm ? saveFarmData : () => setEditingFarm(true)}
+                  disabled={saving}
                 >
-                  <Text style={styles.addFarmText}>+ Add Farm</Text>
-                </LinearGradient>
-              </TouchableOpacity>
+                  <LinearGradient
+                    colors={editingFarm ? [COLORS.goldHarvest, COLORS.coral] : [COLORS.leafGreen, COLORS.mintFresh]}
+                    style={styles.addFarmGradient}
+                  >
+                    {saving && editingFarm ? (
+                      <ActivityIndicator size="small" color={COLORS.white} />
+                    ) : (
+                      <Text style={styles.addFarmText}>
+                        {editingFarm ? "💾 Save" : "✏️ Edit"}
+                      </Text>
+                    )}
+                  </LinearGradient>
+                </TouchableOpacity>
+              )}
             </View>
 
-            <View style={styles.farmsList}>
-              {farmer.farms.map((farm, index) => (
-                <FarmCard
-                  key={index}
-                  farm={farm}
-                  index={index}
-                  isEditing={editingFarmIndex === index}
-                  onEdit={() => setEditingFarmIndex(editingFarmIndex === index ? null : index)}
-                  onDelete={() => deleteFarm(index)}
-                  onChange={handleFarmChange}
-                />
-              ))}
-            </View>
+            <FarmSection
+              farm={farmer.farm}
+              isEditing={editingFarm}
+              onEdit={() => setEditingFarm(true)}
+              onSave={saveFarmData}
+              onDelete={deleteFarm}
+              onChange={handleFarmChange}
+            />
           </View>
 
           <View style={styles.bottomSpacer} />
@@ -568,6 +771,57 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 40,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.bgGradientStart,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: COLORS.slate,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.bgGradientStart,
+    padding: 20,
+  },
+  errorText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: COLORS.coral,
+    marginBottom: 8,
+  },
+  errorSubtext: {
+    fontSize: 14,
+    color: COLORS.slate,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  retryButton: {
+    backgroundColor: COLORS.leafGreen,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    marginBottom: 10,
+  },
+  retryButtonText: {
+    color: COLORS.white,
+    fontWeight: '600',
+  },
+  logoutButton: {
+    backgroundColor: COLORS.coral,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  logoutButtonText: {
+    color: COLORS.white,
+    fontWeight: '600',
   },
   profileHeader: {
     paddingTop: Platform.OS === 'ios' ? 60 : StatusBar.currentHeight + 20,
@@ -634,6 +888,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 20,
+    minWidth: 80,
+    alignItems: 'center',
   },
   editButtonText: {
     color: COLORS.white,
@@ -718,8 +974,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 14,
   },
-  farmsList: {
-    gap: 16,
+  noFarmContainer: {
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  noFarmText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: COLORS.charcoal,
+    marginBottom: 8,
+  },
+  noFarmSubtext: {
+    fontSize: 14,
+    color: COLORS.slate,
+    textAlign: 'center',
   },
   farmCard: {
     borderRadius: 20,
@@ -815,18 +1091,10 @@ const styles = StyleSheet.create({
   cropsSection: {
     marginTop: 8,
   },
-  sectionSubtitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.charcoal,
-    marginBottom: 8,
-  },
-  cropsContainer: {
-    gap: 8,
-  },
   cropType: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    marginBottom: 8,
   },
   cropLabel: {
     fontSize: 12,
@@ -851,6 +1119,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     color: COLORS.deepForest,
+  },
+  placeholderText: {
+    fontSize: 12,
+    color: COLORS.slate,
+    fontStyle: 'italic',
   },
   seasonalSection: {
     marginTop: 8,

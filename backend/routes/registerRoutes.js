@@ -21,8 +21,7 @@ router.post("/farmer",  async (req, res) => {
 router.post("/farm",  async (req, res) => {
   try {
     // Get farmerFirebaseUid from verifyToken middleware (assumed to be set on req.user.uid)
-    // const farmerFirebaseUid = req.user.uid;
-    const farmerFirebaseUid = "abcd";
+    const farmerFirebaseUid = req.user.uid;
     const farm = new Farm({ ...req.body, farmerFirebaseUid });
     const id = await farm.create();
     res.json({ id });

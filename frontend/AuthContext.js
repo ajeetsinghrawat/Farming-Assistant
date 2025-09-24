@@ -1,6 +1,8 @@
+// AuthContext.js
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { auth } from './firebase'; // Adjust path to your firebase config
+import { auth } from './firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const AuthContext = createContext();
 
@@ -14,20 +16,29 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        setUser(user);
-        // Refresh token on auth state change to ensure it's fresh
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        setUser(firebaseUser);
+        
+        // Check if we have stored authentication state
+        const storedAuth = await AsyncStorage.getItem('isAuthenticated');
+        if (storedAuth === 'true') {
+          setIsAuthenticated(true);
+        }
+        
+        // Refresh token on auth state change
         try {
-          await user.getIdToken(true);
+          await firebaseUser.getIdToken(true);
         } catch (error) {
-          console.error('Error refreshing token on auth state change:', error);
+          console.error('Error refreshing token:', error);
         }
       } else {
         setUser(null);
+        setIsAuthenticated(false);
       }
       setLoading(false);
     });
@@ -35,10 +46,30 @@ export const AuthProvider = ({ children }) => {
     return unsubscribe;
   }, []);
 
+  const login = async (userData) => {
+    try {
+      setUser(userData);
+      setIsAuthenticated(true);
+      await AsyncStorage.setItem('isAuthenticated', 'true');
+      await AsyncStorage.setItem('userData', JSON.stringify(userData));
+    } catch (error) {
+      console.error('Error during login:', error);
+      throw error;
+    }
+  };
+
   const logout = async () => {
     try {
       await signOut(auth);
       setUser(null);
+      setIsAuthenticated(false);
+      await AsyncStorage.multiRemove([
+        'isAuthenticated', 
+        'userData', 
+        'farmerData', 
+        'userIdToken',
+        'userPhone'
+      ]);
     } catch (error) {
       console.error('Error signing out:', error);
       throw error;
@@ -57,12 +88,35 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const completeRegistration = async (farmerData) => {
+    try {
+      // Store farmer data to mark that user now has an account
+      await AsyncStorage.setItem('farmerData', JSON.stringify(farmerData));
+      
+      // Update user data with farmer information
+      if (user) {
+        const updatedUser = { 
+          ...user, 
+          farmerProfile: farmerData 
+        };
+        setUser(updatedUser);
+        await AsyncStorage.setItem('userData', JSON.stringify(updatedUser));
+      }
+    } catch (error) {
+      console.error('Error completing registration:', error);
+      throw error;
+    }
+  };
+
   const value = {
     user,
+    isAuthenticated,
+    setIsAuthenticated,
     loading,
+    login,
     logout,
     getFreshToken,
-    isAuthenticated: !!user,
+    completeRegistration
   };
 
   return (
