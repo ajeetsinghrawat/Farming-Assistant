@@ -701,7 +701,15 @@ const SoilModal = ({ visible, onClose, onSelect, selectedSoil }) => (
               ]}
               onPress={() => onSelect(item)}
             >
-              <View style={[styles.soilColor, { backgroundColor: item.color }]} />
+              {/* Soil image */}
+              {item.image && (
+                <Image
+                  source={typeof item.image === "string" ? { uri: item.image } : item.image}
+                  style={styles.soilImage}
+                  resizeMode="cover"
+                />
+              )}
+
               <View style={styles.soilInfo}>
                 <Text style={styles.soilName}>{item.name}</Text>
                 <Text style={styles.soilDescription}>{item.description}</Text>
@@ -1049,6 +1057,13 @@ const styles = StyleSheet.create({
   },
   soilItemSelected: {
     backgroundColor: COLORS.primary + '10',
+  },
+  soilImage: {
+    width: 100,
+    height: 100,
+    borderRadius: 8,
+    marginRight: 12,
+    backgroundColor: "#eee",
   },
   soilColor: {
     width: 20,
