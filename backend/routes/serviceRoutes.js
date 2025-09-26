@@ -86,7 +86,7 @@ router.get("/weather", verifyToken, async (req, res) => {
  * GET /service/news
  * Fetches and returns news related to Indian agriculture and PM Kisan
  */
-router.get("/news", async (req, res) => {
+router.get("/news",verifyToken, async (req, res) => {
   try {
     const newsApiUrl =
       "https://newsapi.org/v2/everything?q=indian+agriculture+pm+kisan&apiKey=7ecd3f5530104f04b50aca7d85d447c2";
