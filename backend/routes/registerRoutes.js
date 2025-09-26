@@ -8,8 +8,8 @@ const router = express.Router();
 router.post("/farmer",  async (req, res) => {
   try {
     // Get firebaseUid from verifyToken middleware (assumed to be set on req.user.uid)
-    // const firebaseUid = req.user.uid;
-    const firebaseUid = "abcd";
+    const firebaseUid = req.user.uid;
+    // const firebaseUid = "abcd";
     const farmer = new Farmer({ ...req.body, firebaseUid });
     const id = await farmer.create();
     res.json({ id });
