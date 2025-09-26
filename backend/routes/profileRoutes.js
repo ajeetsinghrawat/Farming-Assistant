@@ -19,7 +19,7 @@ router.get("/", verifyToken, async (req, res) => {
     const farms = await Farm.getByFarmer(firebaseUid);
     res.json({ farmer, farms });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: err.message })
   }
 });
 
@@ -84,11 +84,19 @@ router.get("/farm", verifyToken, async (req, res) => {
   }
 });
 
-// Get a single farm by farmId (still requires authentication)
-router.get("/farm/id/:farmId", verifyToken, async (req, res) => {
+// Get a specific farm for authenticated user by farmId in request body or query
+router.get("/farm/single", verifyToken, async (req, res) => {
   try {
-    const { farmId } = req.params;
-    const farm = await Farm.getById(farmId);
+    const firebaseUid = req.firebaseUid;
+    // Get farmId from query or body
+    const farmId = req.query.farmId || req.body.farmId;
+    if (!farmId) {
+      return res.status(400).json({ error: "farmId is required" });
+    }
+    // Get all farms for this user
+    const farms = await Farm.getByFarmer(firebaseUid);
+    // Find the farm with the given farmId
+    const farm = farms.find(f => f.id === farmId);
     if (!farm) {
       return res.status(404).json({ error: "Farm not found" });
     }
@@ -98,28 +106,36 @@ router.get("/farm/id/:farmId", verifyToken, async (req, res) => {
   }
 });
 
-// Update a farm by farmId (still requires authentication)
-router.put("/farm/:farmId", verifyToken, async (req, res) => {
+// Update all farms for authenticated user (by farmerFirebaseUid)
+router.put("/farm", verifyToken, async (req, res) => {
   try {
-    const { farmId } = req.params;
-    const updated = await Farm.update(farmId, req.body);
-    if (!updated) {
-      return res.status(404).json({ error: "Farm not found" });
+    const firebaseUid = req.firebaseUid;
+    // Get all farms for this user
+    const farms = await Farm.getByFarmer(firebaseUid);
+    if (!farms || farms.length === 0) {
+      return res.status(404).json({ error: "No farms found for this user" });
     }
+    // Update each farm
+    const updatePromises = farms.map(farm => Farm.update(farm.id, req.body));
+    await Promise.all(updatePromises);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Delete a farm by farmId (still requires authentication)
-router.delete("/farm/:farmId", verifyToken, async (req, res) => {
+// Delete all farms for authenticated user (by farmerFirebaseUid)
+router.delete("/farm", verifyToken, async (req, res) => {
   try {
-    const { farmId } = req.params;
-    const deleted = await Farm.delete(farmId);
-    if (!deleted) {
-      return res.status(404).json({ error: "Farm not found" });
+    const firebaseUid = req.firebaseUid;
+    // Get all farms for this user
+    const farms = await Farm.getByFarmer(firebaseUid);
+    if (!farms || farms.length === 0) {
+      return res.status(404).json({ error: "No farms found for this user" });
     }
+    // Delete each farm
+    const deletePromises = farms.map(farm => Farm.delete(farm.id));
+    await Promise.all(deletePromises);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -1,11 +1,11 @@
 import express from "express";
 import { Farmer } from "../models/farmerModel.js";
 import { Farm } from "../models/farmModel.js";
-// import verifyToken from "../middleware/verifyToken.js";
+import verifyToken from "../middleware/auth.js";
 
 const router = express.Router();
 
-router.post("/farmer",  async (req, res) => {
+router.post("/farmer",verifyToken,  async (req, res) => {
   try {
     // Get firebaseUid from verifyToken middleware (assumed to be set on req.user.uid)
     const firebaseUid = req.user.uid;
@@ -18,7 +18,7 @@ router.post("/farmer",  async (req, res) => {
   }
 });
 
-router.post("/farm",  async (req, res) => {
+router.post("/farm",verifyToken,  async (req, res) => {
   try {
     // Get farmerFirebaseUid from verifyToken middleware (assumed to be set on req.user.uid)
     const farmerFirebaseUid = req.user.uid;
