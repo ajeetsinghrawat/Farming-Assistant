@@ -1,69 +1,61 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, Profiler } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
 import { View, Text, Animated, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import DashboardScreen from '../screens/DashboardScreen.jsx';
 import ActivityScreen from '../screens/ActivityScreen.jsx';
 import ChatScreen from '../screens/ChatScreen.jsx';
-import LearningScreen from '../screens/LearningScreen.jsx'; // New Learning screen
+import LearningScreen from '../screens/LearningScreen.jsx';
 import SettingsScreen from '../screens/SettingsScreen.jsx';
+import MarketPricesScreen from '../screens/MarketPrice.jsx';
+import ProfileScreen from '../screens/ProfileScreen.jsx';
 
 const { width } = Dimensions.get('window');
 const Tab = createBottomTabNavigator();
+const Stack = createStackNavigator();
 
 // Modern Agricultural Color Palette
 const COLORS = {
-  // Primary Colors
-  deepForest: "#0A4D3C",      // Deep green for primary actions
-  leafGreen: "#16A34A",       // Vibrant green for success states
-  mintFresh: "#86EFAC",       // Light green for accents
-
-  // Neutral Colors
-  charcoal: "#1F2937",        // Dark text
-  slate: "#64748B",           // Secondary text
-  cloud: "#F1F5F9",           // Light backgrounds
+  deepForest: "#0A4D3C",
+  leafGreen: "#16A34A",
+  mintFresh: "#86EFAC",
+  charcoal: "#1F2937",
+  slate: "#64748B",
+  cloud: "#F1F5F9",
   white: "#FFFFFF",
-
-  // Accent Colors
-  goldHarvest: "#FCD34D",     // Yellow for highlights
-  skyBlue: "#38BDF8",         // Blue for weather
-  coral: "#FB7185",           // Red for alerts
-  lavender: "#C084FC",        // Purple for special features
-
-  // Background Gradients
+  goldHarvest: "#FCD34D",
+  skyBlue: "#38BDF8",
+  coral: "#FB7185",
+  lavender: "#C084FC",
   bgGradientStart: "#FAFAFA",
   bgGradientEnd: "#F3F4F6",
-
-  // Shadow
-  shadow: 'rgba(10, 77, 60, 0.15)', // based on deepForest
-  inactive: "#64748B", // using slate for inactive
+  shadow: 'rgba(10, 77, 60, 0.15)',
+  inactive: "#64748B",
 };
 
 // Custom Tab Button Component with Animation
 const CustomTabButton = ({ children, onPress, accessibilityState }) => {
   const focused = accessibilityState.selected;
-
-  // Animated values
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(0)).current;
   const colorAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (focused) {
-      // Animate scale, slide, and background color (JS-driven)
       Animated.parallel([
         Animated.spring(scaleAnim, {
           toValue: 1,
           tension: 100,
           friction: 8,
-          useNativeDriver: false, // must be false for combined animations
+          useNativeDriver: false,
         }),
         Animated.spring(slideAnim, {
           toValue: 1,
           tension: 120,
           friction: 8,
-          useNativeDriver: false, // must be false
+          useNativeDriver: false,
         }),
         Animated.timing(colorAnim, {
           toValue: 1,
@@ -164,21 +156,33 @@ const CustomTabBar = ({ state, descriptors, navigation }) => {
               });
 
               if (!isFocused && !event.defaultPrevented) {
-                navigation.navigate(route.name);
+                // Reset the stack when switching tabs
+                navigation.navigate({
+                  name: route.name,
+                  params: {
+                    // Reset the stack to first screen
+                    screen: route.name === 'Dashboard' ? 'DashboardHome' :
+                           route.name === 'Activity' ? 'ActivityHome' :
+                           route.name === 'Chat' ? 'ChatHome' :
+                           route.name === 'Learning' ? 'LearningHome' :
+                           'SettingsHome',
+                  },
+                });
               }
             };
 
-            // Icon mapping - Updated for Learning instead of Profile
             let iconName;
             let label = route.name;
 
             if (route.name === 'Dashboard') iconName = isFocused ? 'home' : 'home-outline';
             else if (route.name === 'Activity') iconName = isFocused ? 'bar-chart' : 'bar-chart-outline';
             else if (route.name === 'Chat') iconName = isFocused ? 'chatbubbles' : 'chatbubbles-outline';
-            else if (route.name === 'Learning') iconName = isFocused ? 'book' : 'book-outline'; // New Learning icon
-            else if (route.name === 'Settings') iconName = isFocused ? 'settings' : 'settings-outline';
+            else if (route.name === 'Learning') iconName = isFocused ? 'book' : 'book-outline';
+            else if (route.name === 'Market') {
+              iconName = isFocused ? 'pricetag' : 'pricetag-outline';
+              label = `${label}`;
+            }
 
-            // Color choices
             let iconColor = isFocused ? COLORS.leafGreen : COLORS.inactive;
             let labelColor = isFocused ? COLORS.deepForest : COLORS.inactive;
 
@@ -216,6 +220,40 @@ const CustomTabBar = ({ state, descriptors, navigation }) => {
   );
 };
 
+// Define nested Stack Navigators with proper reset behavior
+const DashboardStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="DashboardHome" component={DashboardScreen} />
+    <Stack.Screen name="Settings" component={SettingsScreen} />
+    <Stack.Screen name="Profile" component={ProfileScreen} />
+    
+  </Stack.Navigator>
+);
+
+const ActivityStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="ActivityHome" component={ActivityScreen} />
+  </Stack.Navigator>
+);
+
+const ChatStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="ChatHome" component={ChatScreen} />
+  </Stack.Navigator>
+);
+
+const LearningStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="LearningHome" component={LearningScreen} />
+  </Stack.Navigator>
+);
+
+const MarketStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="MarketPrices" component={MarketPricesScreen} />
+  </Stack.Navigator>
+);
+
 export default function BottomTabNavigator() {
   return (
     <Tab.Navigator
@@ -225,11 +263,11 @@ export default function BottomTabNavigator() {
       }}
       tabBar={(props) => <CustomTabBar {...props} />}
     >
-      <Tab.Screen name="Dashboard" component={DashboardScreen} />
-      <Tab.Screen name="Activity" component={ActivityScreen} />
-      <Tab.Screen name="Chat" component={ChatScreen} />
-      <Tab.Screen name="Learning" component={LearningScreen} />
-      <Tab.Screen name="Settings" component={SettingsScreen} />
+      <Tab.Screen name="Dashboard" component={DashboardStack} />
+      <Tab.Screen name="Activity" component={ActivityStack} />
+      <Tab.Screen name="Chat" component={ChatStack} />
+      <Tab.Screen name="Learning" component={LearningStack} />
+      <Tab.Screen name="Market" component={MarketStack} />
     </Tab.Navigator>
   );
 }

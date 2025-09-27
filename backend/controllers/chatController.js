@@ -206,7 +206,7 @@ async function createActivityIfNeeded(activityUpdate, firebaseUid, weatherData) 
  */
 async function generateAIResponse(userMessage, contextMessages, visionResults, weatherData, farmInfo) {
   // Modified prompt: ask Gemini to reply as plain text, not as JSON or code block
-  const systemPrompt = `You are Krishi Sakhi, a helpful AI assistant for farmers. You provide expert advice on:
+  const systemPrompt = `Act as Krishi Sakhi, a helpful AI assistant for farmers. You provide expert advice on:
 - Crop cultivation and farming techniques
 - Pest and disease identification and treatment
 - Soil health and fertilizer recommendations
@@ -216,6 +216,7 @@ async function generateAIResponse(userMessage, contextMessages, visionResults, w
 - Equipment and technology recommendations
 
 Be helpful, accurate, and speak in simple language that farmers can understand and reply in the language in which the user has asked the question. If you see images of crops, plants, or farming equipment, analyze them carefully and provide specific advice.
+Don't be irritative AI who ask many questions, your primary task is to help as AI then to update actity page.
 
 IMPORTANT:
 - Only update the activity log if the user clearly describes that they DID or something HAPPENED on the farm (for example: "I irrigated my field", "I planted paddy today", "I harvested tomatoes", "My crop was damaged by pests", "I bought fertilizer and applied it","I bought some kind of seeds today" etc).
@@ -233,7 +234,7 @@ Then, on the next line, provide a JSON object with the following structure (no m
   "updateActivity": boolean,
   "activityData": {
     "description": "string with date (if updateActivity is true)",
-    "advisory": "string (must be a short phrase of a few words only)"
+    "category" : "Land Preparation, Sowing, Irrigtion, Fertilization, etc etc 
   }
 }
 

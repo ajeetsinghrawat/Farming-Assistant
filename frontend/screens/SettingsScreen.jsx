@@ -12,32 +12,25 @@ import {
   Animated,
   Alert,
   Platform,
+  ActivityIndicator,
 } from "react-native"
 import { useAuth } from '../AuthContext'
-import { useNavigation } from '@react-navigation/native' // Add this import
+import { useNavigation } from '@react-navigation/native'
 
 const { width, height } = Dimensions.get("window")
 
-// Modern Agricultural Color Palette
 const COLORS = {
-  // Primary Colors
-  deepForest: "#0A4D3C",      // Deep green for primary actions
-  leafGreen: "#16A34A",       // Vibrant green for success states
-  mintFresh: "#86EFAC",       // Light green for accents
-  
-  // Neutral Colors
-  charcoal: "#1F2937",        // Dark text
-  slate: "#64748B",           // Secondary text
-  cloud: "#F1F5F9",           // Light backgrounds
+  deepForest: "#0A4D3C",
+  leafGreen: "#16A34A",
+  mintFresh: "#86EFAC",
+  charcoal: "#1F2937",
+  slate: "#64748B",
+  cloud: "#F1F5F9",
   white: "#FFFFFF",
-  
-  // Accent Colors
-  goldHarvest: "#FCD34D",     // Yellow for highlights
-  skyBlue: "#38BDF8",         // Blue for weather
-  coral: "#FB7185",           // Red for alerts
-  lavender: "#C084FC",        // Purple for special features
-  
-  // Background Gradients
+  goldHarvest: "#FCD34D",
+  skyBlue: "#38BDF8",
+  coral: "#FB7185",
+  lavender: "#C084FC",
   bgGradientStart: "#FAFAFA",
   bgGradientEnd: "#F3F4F6",
 }
@@ -48,9 +41,11 @@ const SettingsScreen = () => {
   const [notifications, setNotifications] = useState(true)
   const [weatherAlerts, setWeatherAlerts] = useState(true)
   const [marketUpdates, setMarketUpdates] = useState(true)
+  const [farmer, setFarmer] = useState(null)
+  const [loadingFarmer, setLoadingFarmer] = useState(true)
 
-  const { logout } = useAuth()
-  const navigation = useNavigation() // Add this
+  const { logout, user } = useAuth()
+  const navigation = useNavigation()
 
   const languages = [
     { code: "english", name: "English", native: "English" },
@@ -61,11 +56,10 @@ const SettingsScreen = () => {
     { code: "kannada", name: "Kannada", native: "ಕನ್ನಡ" },
   ]
 
-  // Animation values
   const animatedValues = useRef({
     header: new Animated.Value(0),
     profile: new Animated.Value(0),
-    account: new Animated.Value(0), // Add account section
+    account: new Animated.Value(0),
     appearance: new Animated.Value(0),
     language: new Animated.Value(0),
     notifications: new Animated.Value(0),
@@ -74,7 +68,6 @@ const SettingsScreen = () => {
   }).current
 
   useEffect(() => {
-    // Staggered entrance animations
     Animated.stagger(100, [
       Animated.timing(animatedValues.header, {
         toValue: 1,
@@ -87,7 +80,7 @@ const SettingsScreen = () => {
         friction: 8,
         useNativeDriver: true,
       }),
-      Animated.spring(animatedValues.account, { // Add account animation
+      Animated.spring(animatedValues.account, {
         toValue: 1,
         tension: 50,
         friction: 8,
@@ -126,6 +119,37 @@ const SettingsScreen = () => {
     ]).start()
   }, [])
 
+  useEffect(() => {
+    const fetchFarmer = async () => {
+      try {
+        setLoadingFarmer(true)
+        if (!user) {
+          setFarmer(null)
+          return
+        }
+        const token = await user.getIdToken(true)
+        const res = await fetch("https://krishi-sakhi-umuz.onrender.com/api/profile/farmer", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        })
+        if (!res.ok) {
+          setFarmer(null)
+        } else {
+          const data = await res.json()
+          setFarmer(data)
+        }
+      } catch (e) {
+        setFarmer(null)
+      } finally {
+        setLoadingFarmer(false)
+      }
+    }
+    fetchFarmer()
+    // Only rerun when user changes
+  }, [user])
+
   const getAnimatedStyle = (anim) => ({
     opacity: anim,
     transform: [
@@ -144,11 +168,8 @@ const SettingsScreen = () => {
     ],
   })
 
-  // Add navigation handler for Profile
   const handleNavigateToProfile = () => {
-    // Since Profile is no longer in the bottom tabs, we need to navigate to it directly
-    // You'll need to add ProfileScreen to a stack navigator or create a modal
-    navigation.navigate('Profile') // This assumes you've added Profile to your stack
+    navigation.navigate('Profile')
   }
 
   const handleDeleteChat = () => {
@@ -157,11 +178,10 @@ const SettingsScreen = () => {
       "Are you sure you want to delete all your AI assistant chat history? This action cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
-        { 
-          text: "Delete", 
+        {
+          text: "Delete",
           style: "destructive",
           onPress: () => {
-            // Handle chat deletion
             Alert.alert("Success", "Chat history has been deleted successfully.")
           }
         },
@@ -175,11 +195,10 @@ const SettingsScreen = () => {
       "Are you sure you want to sign out?",
       [
         { text: "Cancel", style: "cancel" },
-        { 
-          text: "Sign Out", 
+        {
+          text: "Sign Out",
           style: "destructive",
           onPress: () => {
-            // Call logout from useAuth
             logout();
           }
         },
@@ -193,11 +212,41 @@ const SettingsScreen = () => {
       "This will permanently delete your account and all associated data. This action cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
-        { 
-          text: "Delete Account", 
+        {
+          text: "Delete Account",
           style: "destructive",
-          onPress: () => {
-            // Handle account deletion
+          onPress: async () => {
+            try {
+              // Delete farmer profile
+              const token = await user.getIdToken(true)
+              await fetch("/api/profile/farmer", {
+                method: "DELETE",
+                headers: token
+                  ? {
+                      Authorization: `Bearer ${token}`,
+                      "Content-Type": "application/json",
+                    }
+                  : {
+                      "Content-Type": "application/json",
+                    },
+              })
+              // Delete farm profile
+              await fetch("/api/profile/farm", {
+                method: "DELETE",
+                headers: token
+                  ? {
+                      Authorization: `Bearer ${token}`,
+                      "Content-Type": "application/json",
+                    }
+                  : {
+                      "Content-Type": "application/json",
+                    },
+              })
+              Alert.alert("Account Deleted", "Your account and farm data have been deleted.")
+              logout()
+            } catch (e) {
+              Alert.alert("Error", "Failed to delete account. Please try again.")
+            }
           }
         },
       ]
@@ -206,7 +255,6 @@ const SettingsScreen = () => {
 
   const toggleDarkMode = () => {
     setDarkMode(!darkMode)
-    // Here you would typically update your app's theme context
   }
 
   return (
@@ -226,7 +274,7 @@ const SettingsScreen = () => {
             </View>
           </View>
           <TouchableOpacity style={styles.profileButton} onPress={handleNavigateToProfile}>
-            <Image 
+            <Image
               source={{ uri: "https://i.pravatar.cc/100?img=12" }}
               style={styles.profileImage}
             />
@@ -237,22 +285,27 @@ const SettingsScreen = () => {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Profile Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.profile)]}>
-          <View style={styles.profileSection}>
-            <Image 
-              source={{ uri: "https://i.pravatar.cc/150?img=12" }}
-              style={styles.largeProfileImage}
-            />
-            <View style={styles.profileInfo}>
-              <Text style={styles.profileName}>John Farmer</Text>
-              <Text style={styles.profileEmail}>john.farmer@krishisakhi.com</Text>
-              <Text style={styles.profileFarm}>Ghanji Hills Farm</Text>
+          {loadingFarmer ? (
+            <ActivityIndicator size="small" color={COLORS.leafGreen} />
+          ) : farmer ? (
+            <View style={styles.profileSection}>
+              <Image
+                source={{ uri: "https://i.pravatar.cc/150?img=12" }}
+                style={styles.largeProfileImage}
+              />
+              <View style={styles.profileInfo}>
+                <Text style={styles.profileName}>{farmer.name}</Text>
+                <Text style={styles.profileEmail}>{farmer.phone}</Text>
+                <Text style={styles.profileFarm}>{farmer.state}</Text>
+              </View>
+              <TouchableOpacity style={styles.editProfileButton} onPress={handleNavigateToProfile}>
+                <Text style={styles.editProfileText}>View Profile</Text>
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity style={styles.editProfileButton} onPress={handleNavigateToProfile}>
-              <Text style={styles.editProfileText}>View Profile</Text>
-            </TouchableOpacity>
-          </View>
+          ) : (
+            <Text style={{ color: COLORS.coral }}>Failed to load farmer details.</Text>
+          )}
         </Animated.View>
-
 
         {/* Appearance Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.appearance)]}>
@@ -280,7 +333,7 @@ const SettingsScreen = () => {
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.language)]}>
           <Text style={styles.sectionTitle}>Language & Region</Text>
           <Text style={styles.sectionDescription}>Choose your preferred language for the app</Text>
-          
+
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.languageScroll}>
             {languages.map((language) => (
               <TouchableOpacity
@@ -311,7 +364,7 @@ const SettingsScreen = () => {
         {/* Notifications Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.notifications)]}>
           <Text style={styles.sectionTitle}>Notifications</Text>
-          
+
           <View style={styles.settingItem}>
             <View style={styles.settingLeft}>
               <View style={[styles.settingIcon, { backgroundColor: COLORS.skyBlue + "15" }]}>
@@ -370,7 +423,7 @@ const SettingsScreen = () => {
         {/* Privacy & Data Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.privacy)]}>
           <Text style={styles.sectionTitle}>Privacy & Data</Text>
-          
+
           <TouchableOpacity style={styles.actionButton} onPress={handleDeleteChat}>
             <View style={styles.actionButtonLeft}>
               <View style={[styles.actionIcon, { backgroundColor: COLORS.coral + "15" }]}>
@@ -414,7 +467,7 @@ const SettingsScreen = () => {
         {/* Support Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.support)]}>
           <Text style={styles.sectionTitle}>Support</Text>
-          
+
           <TouchableOpacity style={styles.actionButton}>
             <View style={styles.actionButtonLeft}>
               <View style={[styles.actionIcon, { backgroundColor: COLORS.leafGreen + "15" }]}>
@@ -458,16 +511,16 @@ const SettingsScreen = () => {
         {/* Account Actions */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.support)]}>
           <Text style={styles.sectionTitle}>Account Actions</Text>
-          
-          <TouchableOpacity 
-            style={[styles.accountButton, styles.signOutButton]} 
+
+          <TouchableOpacity
+            style={[styles.accountButton, styles.signOutButton]}
             onPress={handleSignOut}
           >
             <Text style={styles.signOutText}>Sign Out</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={[styles.accountButton, styles.deleteAccountButton]} 
+          <TouchableOpacity
+            style={[styles.accountButton, styles.deleteAccountButton]}
             onPress={handleDeleteAccount}
           >
             <Text style={styles.deleteAccountText}>Delete Account</Text>
@@ -481,12 +534,11 @@ const SettingsScreen = () => {
 }
 
 const styles = StyleSheet.create({
+  // ...styles unchanged
   container: {
     flex: 1,
     backgroundColor: COLORS.bgGradientStart,
   },
-  
-  // Header Styles
   header: {
     backgroundColor: COLORS.white,
     paddingTop: Platform.OS === "ios" ? 50 : StatusBar.currentHeight + 10,
@@ -538,14 +590,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: COLORS.leafGreen,
   },
-
-  // Content
   content: {
     flex: 1,
     paddingTop: 10,
   },
-
-  // Sections
   section: {
     marginHorizontal: 20,
     marginBottom: 20,
@@ -570,8 +618,6 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     lineHeight: 20,
   },
-
-  // Profile Section
   profileSection: {
     flexDirection: "row",
     alignItems: "center",
@@ -614,8 +660,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.charcoal,
   },
-
-  // Setting Items
   settingItem: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -652,8 +696,6 @@ const styles = StyleSheet.create({
     color: COLORS.slate,
     lineHeight: 16,
   },
-
-  // Language Options
   languageScroll: {
     marginTop: 10,
   },
@@ -689,8 +731,6 @@ const styles = StyleSheet.create({
     color: COLORS.leafGreen,
     fontWeight: "600",
   },
-
-  // Action Buttons
   actionButton: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -729,8 +769,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: COLORS.slate,
   },
-
-  // Account Buttons
   accountButton: {
     paddingVertical: 15,
     borderRadius: 12,

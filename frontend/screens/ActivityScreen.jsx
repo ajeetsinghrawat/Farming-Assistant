@@ -13,7 +13,10 @@ import {
   TextInput,
   Alert,
   Platform,
+  FlatList,
+  ActivityIndicator,
 } from "react-native"
+import { useAuth } from "../AuthContext"
 
 const { width, height } = Dimensions.get("window")
 
@@ -41,115 +44,77 @@ const COLORS = {
   bgGradientEnd: "#F3F4F6",
 }
 
-const ActivityScreen = () => {
-  const [activities, setActivities] = useState([
-    {
-      id: 1,
-      name: "Plowing",
-      description: "Rice field plowed with tractor in preparation for sowing season",
-      advisory: "Ensure soil moisture is optimal before plowing. Recommended depth: 15-20cm",
-      status: "completed",
-      date: "2024-12-01",
-      time: "09:30 AM",
-      duration: "3 hours",
-      category: "land-preparation",
-      icon: "🚜",
-      priority: "high"
-    },
-    {
-      id: 2,
-      name: "Fertilizer Application",
-      description: "Applied NPK fertilizer to wheat crops as per soil test recommendations",
-      advisory: "Next application due in 15 days. Monitor soil pH levels regularly",
-      status: "completed",
-      date: "2024-11-28",
-      time: "02:15 PM",
-      duration: "2 hours",
-      category: "fertilization",
-      icon: "🌱",
-      priority: "medium"
-    },
-    {
-      id: 3,
-      name: "Irrigation",
-      description: "Drip irrigation system activated for vegetable garden",
-      advisory: "Check water pressure and filter system. Next irrigation in 48 hours",
-      status: "pending",
-      date: "2024-12-02",
-      time: "06:00 AM",
-      duration: "4 hours",
-      category: "irrigation",
-      icon: "💧",
-      priority: "high"
-    },
-    {
-      id: 4,
-      name: "Pest Control",
-      description: "Scheduled organic pesticide spraying for fruit trees",
-      advisory: "Avoid spraying during windy conditions. Wear protective gear",
-      status: "pending",
-      date: "2024-12-03",
-      time: "10:00 AM",
-      duration: "1.5 hours",
-      category: "pest-control",
-      icon: "🐛",
-      priority: "medium"
-    },
-    {
-      id: 5,
-      name: "Harvesting",
-      description: "First yield collection of seasonal vegetables",
-      advisory: "Harvest during cooler hours. Handle produce carefully to avoid damage",
-      status: "completed",
-      date: "2024-11-25",
-      time: "07:00 AM",
-      duration: "5 hours",
-      category: "harvesting",
-      icon: "🌾",
-      priority: "high"
-    },
-    {
-      id: 6,
-      name: "Soil Testing",
-      description: "Collect soil samples for laboratory analysis",
-      advisory: "Test different sections separately. Results expected in 3-5 days",
-      status: "pending",
-      date: "2024-12-05",
-      time: "08:00 AM",
-      duration: "2 hours",
-      category: "soil-health",
-      icon: "🔬",
-      priority: "low"
-    }
-  ])
+function getCurrentMonthYear() {
+  const now = new Date()
+  return {
+    month: now.getMonth() + 1, // 1-based
+    year: now.getFullYear(),
+  }
+}
 
+function getPreviousMonthYear() {
+  const now = new Date()
+  let month = now.getMonth() // 0-based
+  let year = now.getFullYear()
+  if (month === 0) {
+    month = 12
+    year -= 1
+  }
+  return { month, year }
+}
+
+function getWeekRange(date = new Date()) {
+  // Returns {start: Date, end: Date} for the week containing 'date'
+  const day = date.getDay() // 0 (Sun) - 6 (Sat)
+  const diffToMonday = (day + 6) % 7 // Monday as start of week
+  const monday = new Date(date)
+  monday.setDate(date.getDate() - diffToMonday)
+  monday.setHours(0, 0, 0, 0)
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  sunday.setHours(23, 59, 59, 999)
+  return { start: monday, end: sunday }
+}
+
+const ActivityScreen = () => {
+  const { user } = useAuth()
+  const token = user?.token
+
+  const [activities, setActivities] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
-  const [selectedFilter, setSelectedFilter] = useState("all")
-  const [selectedPeriod, setSelectedPeriod] = useState("recent")
+
+  // Default filter: current month and year
+  const { month: defaultMonth, year: defaultYear } = getCurrentMonthYear()
+  const [selectedMonth, setSelectedMonth] = useState(defaultMonth)
+  const [selectedYear, setSelectedYear] = useState(defaultYear)
+  const [quickFilter, setQuickFilter] = useState(null) // "thisWeek" | "thisMonth" | "previousMonth" | null
+  const [dropdownMonthVisible, setDropdownMonthVisible] = useState(false)
+  const [dropdownYearVisible, setDropdownYearVisible] = useState(false)
+
   const [newActivity, setNewActivity] = useState({
     name: "",
     description: "",
-    advisory: "",
     date: new Date().toISOString().split('T')[0],
     time: "09:00",
-    duration: "1",
-    category: "land-preparation",
-    priority: "medium"
+    category: "land-preparation"
   })
 
-  const filters = [
-    { id: "all", label: "All Activities" },
-    { id: "completed", label: "Completed" },
-    { id: "pending", label: "Pending" },
-    { id: "high", label: "High Priority" }
-  ]
+  // For lazy loading
+  const PAGE_SIZE = 10
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
-  const periods = [
-    { id: "recent", label: "Recent" },
-    { id: "week", label: "This Week" },
-    { id: "month", label: "This Month" },
-    { id: "year", label: "This Year" }
+  // Generate month and year options
+  const months = [
+    { id: 1, label: "Jan" }, { id: 2, label: "Feb" }, { id: 3, label: "Mar" },
+    { id: 4, label: "Apr" }, { id: 5, label: "May" }, { id: 6, label: "Jun" },
+    { id: 7, label: "Jul" }, { id: 8, label: "Aug" }, { id: 9, label: "Sep" },
+    { id: 10, label: "Oct" }, { id: 11, label: "Nov" }, { id: 12, label: "Dec" }
   ]
+  // Years from 5 years ago to 2 years in the future
+  const currentYear = new Date().getFullYear()
+  const years = Array.from({ length: 8 }, (_, i) => currentYear - 5 + i)
 
   const categories = [
     { id: "land-preparation", name: "Land Preparation", icon: "🚜", color: COLORS.goldHarvest },
@@ -169,8 +134,38 @@ const ActivityScreen = () => {
     activities: new Animated.Value(0),
   }).current
 
+  // Fetch activities from backend
+  const fetchActivities = async () => {
+    if (!token) return
+    setLoading(true)
+    try {
+      const res = await fetch("https://krishi-sakhi-umuz.onrender.com/api/activity/farmer", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      if (!res.ok) throw new Error("Failed to fetch activities")
+      const data = await res.json()
+      // Accept both { activities: [...] } and just [...]
+      if (Array.isArray(data)) {
+        setActivities(data)
+      } else if (Array.isArray(data.activities)) {
+        setActivities(data.activities)
+      } else {
+        setActivities([])
+      }
+    } catch (err) {
+      Alert.alert("Error", "Failed to fetch activities")
+    }
+    setLoading(false)
+  }
+
   useEffect(() => {
-    // Staggered entrance animations
+    fetchActivities()
+    // eslint-disable-next-line
+  }, [token])
+
+  // Animation
+  useEffect(() => {
     Animated.stagger(100, [
       Animated.timing(animatedValues.header, {
         toValue: 1,
@@ -216,45 +211,80 @@ const ActivityScreen = () => {
     ],
   })
 
-  const filteredActivities = activities.filter(activity => {
-    if (selectedFilter === "all") return true
-    if (selectedFilter === "completed") return activity.status === "completed"
-    if (selectedFilter === "pending") return activity.status === "pending"
-    if (selectedFilter === "high") return activity.priority === "high"
-    return true
-  })
+  // Filtering logic
+  let filteredActivities = activities
+  if (quickFilter === "thisWeek") {
+    const { start, end } = getWeekRange()
+    filteredActivities = activities.filter((activity) => {
+      const date = new Date(activity.date)
+      return date >= start && date <= end
+    })
+  } else if (quickFilter === "thisMonth") {
+    const now = new Date()
+    filteredActivities = activities.filter((activity) => {
+      const date = new Date(activity.date)
+      return (
+        date.getMonth() + 1 === now.getMonth() + 1 &&
+        date.getFullYear() === now.getFullYear()
+      )
+    })
+  } else if (quickFilter === "previousMonth") {
+    const { month, year } = getPreviousMonthYear()
+    filteredActivities = activities.filter((activity) => {
+      const date = new Date(activity.date)
+      return (
+        date.getMonth() + 1 === month &&
+        date.getFullYear() === year
+      )
+    })
+  } else {
+    // Default: filter by selected month and year
+    filteredActivities = activities.filter((activity) => {
+      const date = new Date(activity.date)
+      return (
+        date.getMonth() + 1 === selectedMonth &&
+        date.getFullYear() === selectedYear
+      )
+    })
+  }
 
-  const completedCount = activities.filter(a => a.status === "completed").length
-  const pendingCount = activities.filter(a => a.status === "pending").length
-  const highPriorityCount = activities.filter(a => a.priority === "high").length
+  // For lazy loading: only show up to visibleCount
+  const visibleActivities = filteredActivities.slice(0, visibleCount)
 
-  const handleAddActivity = () => {
+  // Add Activity
+  const handleAddActivity = async () => {
     if (!newActivity.name || !newActivity.description) {
       Alert.alert("Error", "Please fill in all required fields")
       return
     }
-
-    const activity = {
-      id: activities.length + 1,
-      ...newActivity,
-      status: "pending",
-      icon: categories.find(cat => cat.id === newActivity.category)?.icon || "🌱"
+    try {
+      const res = await fetch("/api/activity", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(newActivity)
+      })
+      if (!res.ok) throw new Error("Failed to add activity")
+      const data = await res.json()
+      // Accept both { activity: {...} } and just {...}
+      const addedActivity = data.activity || data
+      setActivities([addedActivity, ...activities])
+      setShowAddModal(false)
+      setNewActivity({
+        name: "",
+        description: "",
+        date: new Date().toISOString().split('T')[0],
+        time: "09:00",
+        category: "land-preparation"
+      })
+    } catch (err) {
+      Alert.alert("Error", "Failed to add activity")
     }
-
-    setActivities([activity, ...activities])
-    setShowAddModal(false)
-    setNewActivity({
-      name: "",
-      description: "",
-      advisory: "",
-      date: new Date().toISOString().split('T')[0],
-      time: "09:00",
-      duration: "1",
-      category: "land-preparation",
-      priority: "medium"
-    })
   }
 
+  // Delete Activity
   const handleDeleteActivity = (id) => {
     Alert.alert(
       "Delete Activity",
@@ -264,18 +294,21 @@ const ActivityScreen = () => {
         { 
           text: "Delete", 
           style: "destructive",
-          onPress: () => setActivities(activities.filter(a => a.id !== id))
+          onPress: async () => {
+            try {
+              const res = await fetch(`https://krishi-sakhi-umuz.onrender.com/api/activity/${id}`, {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` }
+              })
+              if (!res.ok) throw new Error("Failed to delete activity")
+              setActivities(activities.filter(a => a._id !== id && a.id !== id))
+            } catch (err) {
+              Alert.alert("Error", "Failed to delete activity")
+            }
+          }
         },
       ]
     )
-  }
-
-  const handleToggleStatus = (id) => {
-    setActivities(activities.map(activity => 
-      activity.id === id 
-        ? { ...activity, status: activity.status === "completed" ? "pending" : "completed" }
-        : activity
-    ))
   }
 
   const formatDate = (dateString) => {
@@ -286,6 +319,65 @@ const ActivityScreen = () => {
   const getCategoryColor = (categoryId) => {
     const category = categories.find(cat => cat.id === categoryId)
     return category?.color || COLORS.slate
+  }
+
+  // Lazy load more activities when end reached
+  const handleLoadMore = () => {
+    if (visibleCount < filteredActivities.length) {
+      setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filteredActivities.length))
+    }
+  }
+
+  // Reset visibleCount when filter changes
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [selectedMonth, selectedYear, activities, quickFilter])
+
+  // Dropdown helpers
+  const handleSelectMonth = (monthId) => {
+    setSelectedMonth(monthId)
+    setQuickFilter(null)
+    setDropdownMonthVisible(false)
+  }
+  const handleSelectYear = (yearVal) => {
+    setSelectedYear(yearVal)
+    setQuickFilter(null)
+    setDropdownYearVisible(false)
+  }
+
+  // Quick filter handlers
+  const handleQuickFilter = (type) => {
+    setQuickFilter(type)
+    setDropdownMonthVisible(false)
+    setDropdownYearVisible(false)
+    // When quick filter changes, also update selectedMonth/Year for UI consistency
+    if (type === "thisMonth") {
+      const now = new Date()
+      setSelectedMonth(now.getMonth() + 1)
+      setSelectedYear(now.getFullYear())
+    } else if (type === "previousMonth") {
+      const { month, year } = getPreviousMonthYear()
+      setSelectedMonth(month)
+      setSelectedYear(year)
+    } else if (type === "thisWeek") {
+      const now = new Date()
+      setSelectedMonth(now.getMonth() + 1)
+      setSelectedYear(now.getFullYear())
+    }
+  }
+
+  // For display
+  let filterLabel = ""
+  if (quickFilter === "thisWeek") filterLabel = "This Week"
+  else if (quickFilter === "thisMonth") filterLabel = "This Month"
+  else if (quickFilter === "previousMonth") filterLabel = "Previous Month"
+  else filterLabel = `${months.find(m => m.id === selectedMonth)?.label} ${selectedYear}`
+
+  // Pull to refresh
+  const onRefresh = async () => {
+    setRefreshing(true)
+    await fetchActivities()
+    setRefreshing(false)
   }
 
   return (
@@ -313,178 +405,216 @@ const ActivityScreen = () => {
         </View>
       </Animated.View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Stats Overview */}
-        <Animated.View style={[styles.statsContainer, getAnimatedStyle(animatedValues.stats)]}>
-          <View style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: COLORS.leafGreen + "15" }]}>
-              <Text style={styles.statEmoji}>✅</Text>
-            </View>
-            <View style={styles.statInfo}>
-              <Text style={styles.statNumber}>{completedCount}</Text>
-              <Text style={styles.statLabel}>Completed</Text>
-            </View>
-          </View>
-
-          <View style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: COLORS.coral + "15" }]}>
-              <Text style={styles.statEmoji}>⏳</Text>
-            </View>
-            <View style={styles.statInfo}>
-              <Text style={styles.statNumber}>{pendingCount}</Text>
-              <Text style={styles.statLabel}>Pending</Text>
-            </View>
-          </View>
-
-          <View style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: COLORS.goldHarvest + "15" }]}>
-              <Text style={styles.statEmoji}>⚠️</Text>
-            </View>
-            <View style={styles.statInfo}>
-              <Text style={styles.statNumber}>{highPriorityCount}</Text>
-              <Text style={styles.statLabel}>High Priority</Text>
-            </View>
-          </View>
-        </Animated.View>
-
-        {/* Filters */}
-        <Animated.View style={[styles.filtersContainer, getAnimatedStyle(animatedValues.filters)]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filtersScroll}>
-            {filters.map((filter) => (
-              <TouchableOpacity
-                key={filter.id}
-                style={[
-                  styles.filterButton,
-                  selectedFilter === filter.id && styles.filterButtonActive
-                ]}
-                onPress={() => setSelectedFilter(filter.id)}
-              >
-                <Text style={[
-                  styles.filterText,
-                  selectedFilter === filter.id && styles.filterTextActive
-                ]}>
-                  {filter.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.periodScroll}>
-            {periods.map((period) => (
-              <TouchableOpacity
-                key={period.id}
-                style={[
-                  styles.periodButton,
-                  selectedPeriod === period.id && styles.periodButtonActive
-                ]}
-                onPress={() => setSelectedPeriod(period.id)}
-              >
-                <Text style={[
-                  styles.periodText,
-                  selectedPeriod === period.id && styles.periodTextActive
-                ]}>
-                  {period.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </Animated.View>
-
-        {/* Activities List */}
-        <Animated.View style={[styles.activitiesContainer, getAnimatedStyle(animatedValues.activities)]}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Activities</Text>
-            <Text style={styles.sectionSubtitle}>{filteredActivities.length} activities found</Text>
-          </View>
-
-          {filteredActivities.map((activity, index) => (
-            <View key={activity.id} style={styles.activityCard}>
-              <View style={styles.activityHeader}>
-                <View style={styles.activityLeft}>
-                  <View style={[
-                    styles.categoryIcon,
-                    { backgroundColor: getCategoryColor(activity.category) + "15" }
-                  ]}>
-                    <Text style={styles.activityEmoji}>{activity.icon}</Text>
-                  </View>
-                  <View style={styles.activityInfo}>
-                    <Text style={styles.activityName}>{activity.name}</Text>
-                    <View style={styles.activityMeta}>
-                      <Text style={styles.activityDate}>{formatDate(activity.date)} • {activity.time}</Text>
-                      <View style={[
-                        styles.statusBadge,
-                        { backgroundColor: activity.status === "completed" ? COLORS.leafGreen + "15" : COLORS.coral + "15" }
+      {/* Filters: Dropdowns and Quick Apply */}
+      <Animated.View style={[styles.filtersContainer, getAnimatedStyle(animatedValues.filters)]}>
+        <View style={{ flexDirection: "row", gap: 10, marginBottom: 10 }}>
+          {/* Month Dropdown */}
+          <View style={{ flex: 1 }}>
+            <TouchableOpacity
+              style={styles.dropdownButton}
+              onPress={() => {
+                setDropdownMonthVisible(!dropdownMonthVisible)
+                setDropdownYearVisible(false)
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.dropdownButtonText}>
+                {months.find(m => m.id === selectedMonth)?.label}
+              </Text>
+              <Text style={styles.dropdownArrow}>▼</Text>
+            </TouchableOpacity>
+            {dropdownMonthVisible && (
+              <View style={styles.dropdownList}>
+                <ScrollView style={{ maxHeight: 200 }}>
+                  {months.map((m) => (
+                    <TouchableOpacity
+                      key={m.id}
+                      style={[
+                        styles.dropdownItem,
+                        selectedMonth === m.id && styles.dropdownItemActive
+                      ]}
+                      onPress={() => handleSelectMonth(m.id)}
+                    >
+                      <Text style={[
+                        styles.dropdownItemText,
+                        selectedMonth === m.id && styles.dropdownItemTextActive
                       ]}>
-                        <Text style={[
-                          styles.statusText,
-                          { color: activity.status === "completed" ? COLORS.leafGreen : COLORS.coral }
-                        ]}>
-                          {activity.status === "completed" ? "Completed" : "Pending"}
-                        </Text>
+                        {m.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+          {/* Year Dropdown */}
+          <View style={{ flex: 1 }}>
+            <TouchableOpacity
+              style={styles.dropdownButton}
+              onPress={() => {
+                setDropdownYearVisible(!dropdownYearVisible)
+                setDropdownMonthVisible(false)
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.dropdownButtonText}>
+                {selectedYear}
+              </Text>
+              <Text style={styles.dropdownArrow}>▼</Text>
+            </TouchableOpacity>
+            {dropdownYearVisible && (
+              <View style={styles.dropdownList}>
+                <ScrollView style={{ maxHeight: 200 }}>
+                  {years.map((y) => (
+                    <TouchableOpacity
+                      key={y}
+                      style={[
+                        styles.dropdownItem,
+                        selectedYear === y && styles.dropdownItemActive
+                      ]}
+                      onPress={() => handleSelectYear(y)}
+                    >
+                      <Text style={[
+                        styles.dropdownItemText,
+                        selectedYear === y && styles.dropdownItemTextActive
+                      ]}>
+                        {y}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+        </View>
+        {/* Quick Apply Buttons */}
+        <View style={{ flexDirection: "row", gap: 10, marginBottom: 5 }}>
+          <TouchableOpacity
+            style={[
+              styles.quickFilterButton,
+              quickFilter === "thisWeek" && styles.quickFilterButtonActive
+            ]}
+            onPress={() => handleQuickFilter("thisWeek")}
+          >
+            <Text style={[
+              styles.quickFilterText,
+              quickFilter === "thisWeek" && styles.quickFilterTextActive
+            ]}>This Week</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.quickFilterButton,
+              quickFilter === "thisMonth" && styles.quickFilterButtonActive
+            ]}
+            onPress={() => handleQuickFilter("thisMonth")}
+          >
+            <Text style={[
+              styles.quickFilterText,
+              quickFilter === "thisMonth" && styles.quickFilterTextActive
+            ]}>This Month</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.quickFilterButton,
+              quickFilter === "previousMonth" && styles.quickFilterButtonActive
+            ]}
+            onPress={() => handleQuickFilter("previousMonth")}
+          >
+            <Text style={[
+              styles.quickFilterText,
+              quickFilter === "previousMonth" && styles.quickFilterTextActive
+            ]}>Previous Month</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.quickFilterButton,
+              quickFilter === null && styles.quickFilterButtonActive
+            ]}
+            onPress={() => setQuickFilter(null)}
+          >
+            <Text style={[
+              styles.quickFilterText,
+              quickFilter === null && styles.quickFilterTextActive
+            ]}>Custom</Text>
+          </TouchableOpacity>
+        </View>
+      </Animated.View>
+
+      {/* Activities List with Lazy Loading */}
+      <Animated.View style={[styles.activitiesContainer, getAnimatedStyle(animatedValues.activities)]}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>
+            {filterLabel} Activities
+          </Text>
+          <Text style={styles.sectionSubtitle}>{filteredActivities.length} activities found</Text>
+        </View>
+
+        {loading ? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", marginTop: 40 }}>
+            <ActivityIndicator size="large" color={COLORS.leafGreen} />
+          </View>
+        ) : (
+          <FlatList
+            data={visibleActivities}
+            keyExtractor={item => (item._id || item.id).toString()}
+            renderItem={({ item: activity }) => (
+              <View key={activity._id || activity.id} style={styles.activityCard}>
+                <View style={styles.activityHeader}>
+                  <View style={styles.activityLeft}>
+                    <View style={[
+                      styles.categoryIcon,
+                      { backgroundColor: getCategoryColor(activity.category) + "15" }
+                    ]}>
+                      <Text style={styles.activityEmoji}>
+                        {activity.icon || (categories.find(cat => cat.id === activity.category)?.icon || "🌱")}
+                      </Text>
+                    </View>
+                    <View style={styles.activityInfo}>
+                      <Text style={styles.activityName}>{activity.name}</Text>
+                      <View style={styles.activityMeta}>
+                        <Text style={styles.activityDate}>{formatDate(activity.date)} • {activity.time}</Text>
                       </View>
                     </View>
                   </View>
-                </View>
-                
-                <View style={styles.activityActions}>
-                  <TouchableOpacity 
-                    style={styles.actionButton}
-                    onPress={() => handleToggleStatus(activity.id)}
-                  >
-                    <Text style={styles.actionIcon}>
-                      {activity.status === "completed" ? "↶" : "✓"}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={styles.actionButton}
-                    onPress={() => handleDeleteActivity(activity.id)}
-                  >
-                    <Text style={styles.actionIcon}>🗑️</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <Text style={styles.activityDescription}>{activity.description}</Text>
-              
-              <View style={styles.advisoryContainer}>
-                <Text style={styles.advisoryLabel}>Advisory:</Text>
-                <Text style={styles.advisoryText}>{activity.advisory}</Text>
-              </View>
-
-              <View style={styles.activityFooter}>
-                <View style={styles.footerLeft}>
-                  <View style={[
-                    styles.priorityBadge,
-                    { backgroundColor: 
-                      activity.priority === "high" ? COLORS.coral + "15" :
-                      activity.priority === "medium" ? COLORS.goldHarvest + "15" :
-                      COLORS.slate + "15"
-                    }
-                  ]}>
-                    <Text style={[
-                      styles.priorityText,
-                      { color: 
-                        activity.priority === "high" ? COLORS.coral :
-                        activity.priority === "medium" ? COLORS.goldHarvest :
-                        COLORS.slate
-                      }
-                    ]}>
-                      {activity.priority} priority
-                    </Text>
+                  
+                  <View style={styles.activityActions}>
+                    <TouchableOpacity 
+                      style={styles.actionButton}
+                      onPress={() => handleDeleteActivity(activity._id || activity.id)}
+                    >
+                      <Text style={styles.actionIcon}>🗑️</Text>
+                    </TouchableOpacity>
                   </View>
-                  <Text style={styles.durationText}>Duration: {activity.duration} hours</Text>
                 </View>
-                <TouchableOpacity style={styles.detailsButton}>
-                  <Text style={styles.detailsText}>View Details</Text>
-                  <Text style={styles.detailsIcon}>→</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </Animated.View>
 
+                <Text style={styles.activityDescription}>{activity.description}</Text>
+              </View>
+            )}
+            ListFooterComponent={
+              visibleCount < filteredActivities.length ? (
+                <TouchableOpacity
+                  style={{
+                    alignItems: "center",
+                    paddingVertical: 16,
+                    backgroundColor: COLORS.cloud,
+                    borderRadius: 10,
+                    marginBottom: 20,
+                  }}
+                  onPress={handleLoadMore}
+                >
+                  <Text style={{ color: COLORS.leafGreen, fontWeight: "600" }}>Load More</Text>
+                </TouchableOpacity>
+              ) : null
+            }
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.2}
+            showsVerticalScrollIndicator={false}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+          />
+        )}
         <View style={{ height: 100 }} />
-      </ScrollView>
+      </Animated.View>
 
       {/* Add Activity FAB */}
       <TouchableOpacity 
@@ -529,15 +659,6 @@ const ActivityScreen = () => {
                 value={newActivity.description}
                 onChangeText={(text) => setNewActivity({...newActivity, description: text})}
               />
-              
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder="Advisory Notes (optional)"
-                multiline
-                numberOfLines={2}
-                value={newActivity.advisory}
-                onChangeText={(text) => setNewActivity({...newActivity, advisory: text})}
-              />
 
               <View style={styles.row}>
                 <View style={styles.inputGroup}>
@@ -556,41 +677,6 @@ const ActivityScreen = () => {
                     value={newActivity.time}
                     onChangeText={(text) => setNewActivity({...newActivity, time: text})}
                   />
-                </View>
-              </View>
-
-              <View style={styles.row}>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Duration (hours)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={newActivity.duration}
-                    keyboardType="numeric"
-                    onChangeText={(text) => setNewActivity({...newActivity, duration: text})}
-                  />
-                </View>
-                
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Priority</Text>
-                  <View style={styles.priorityButtons}>
-                    {["low", "medium", "high"].map(priority => (
-                      <TouchableOpacity
-                        key={priority}
-                        style={[
-                          styles.priorityButton,
-                          newActivity.priority === priority && styles.priorityButtonActive
-                        ]}
-                        onPress={() => setNewActivity({...newActivity, priority})}
-                      >
-                        <Text style={[
-                          styles.priorityButtonText,
-                          newActivity.priority === priority && styles.priorityButtonTextActive
-                        ]}>
-                          {priority}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
                 </View>
               </View>
 
@@ -706,45 +792,22 @@ const styles = StyleSheet.create({
 
   // Stats Container
   statsContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    marginBottom: 20,
+    // Removed
   },
   statCard: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-    borderRadius: 15,
-    padding: 15,
-    marginHorizontal: 5,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
+    // Removed
   },
   statIcon: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 8,
+    // Removed
   },
   statEmoji: {
-    fontSize: 20,
+    // Removed
   },
   statNumber: {
-    fontSize: 24,
-    fontWeight: "700",
-    color: COLORS.charcoal,
-    textAlign: "center",
+    // Removed
   },
   statLabel: {
-    fontSize: 12,
-    color: COLORS.slate,
-    textAlign: "center",
+    // Removed
   },
 
   // Filters
@@ -753,25 +816,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   filtersScroll: {
-    marginBottom: 10,
+    // Removed
   },
   filterButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: COLORS.cloud,
-    borderRadius: 20,
-    marginRight: 10,
+    // Removed
   },
   filterButtonActive: {
-    backgroundColor: COLORS.leafGreen,
+    // Removed
   },
   filterText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.slate,
+    // Removed
   },
   filterTextActive: {
-    color: COLORS.white,
+    // Removed
   },
   periodScroll: {
     marginBottom: 10,
@@ -795,6 +852,83 @@ const styles = StyleSheet.create({
     color: COLORS.slate,
   },
   periodTextActive: {
+    color: COLORS.white,
+  },
+
+  // Dropdown styles
+  dropdownButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: COLORS.white,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: COLORS.cloud,
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    minWidth: 80,
+  },
+  dropdownButtonText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.slate,
+  },
+  dropdownArrow: {
+    fontSize: 12,
+    color: COLORS.slate,
+    marginLeft: 8,
+  },
+  dropdownList: {
+    position: "absolute",
+    top: 45,
+    left: 0,
+    right: 0,
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.cloud,
+    zIndex: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  dropdownItem: {
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+  },
+  dropdownItemActive: {
+    backgroundColor: COLORS.leafGreen + "15",
+  },
+  dropdownItemText: {
+    fontSize: 13,
+    color: COLORS.slate,
+  },
+  dropdownItemTextActive: {
+    color: COLORS.leafGreen,
+    fontWeight: "700",
+  },
+
+  // Quick filter styles
+  quickFilterButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    backgroundColor: COLORS.white,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: COLORS.cloud,
+  },
+  quickFilterButtonActive: {
+    backgroundColor: COLORS.leafGreen,
+    borderColor: COLORS.leafGreen,
+  },
+  quickFilterText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.slate,
+  },
+  quickFilterTextActive: {
     color: COLORS.white,
   },
 
@@ -871,13 +1005,10 @@ const styles = StyleSheet.create({
     color: COLORS.slate,
   },
   statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    // Removed
   },
   statusText: {
-    fontSize: 10,
-    fontWeight: "700",
+    // Removed
   },
   activityActions: {
     flexDirection: "row",
@@ -901,59 +1032,43 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   advisoryContainer: {
-    backgroundColor: COLORS.cloud,
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 12,
+    // Removed
   },
   advisoryLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.deepForest,
-    marginBottom: 4,
+    // Removed
   },
   advisoryText: {
-    fontSize: 12,
-    color: COLORS.slate,
-    lineHeight: 18,
+    // Removed
   },
   activityFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    // No longer used
+    display: "none",
   },
   footerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    // No longer used
+    display: "none",
   },
   priorityBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    // Removed
   },
   priorityText: {
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "capitalize",
+    // Removed
   },
   durationText: {
-    fontSize: 11,
-    color: COLORS.slate,
+    // No longer used
+    display: "none",
   },
   detailsButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
+    // No longer used
+    display: "none",
   },
   detailsText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.leafGreen,
+    // No longer used
+    display: "none",
   },
   detailsIcon: {
-    fontSize: 14,
-    color: COLORS.leafGreen,
+    // No longer used
+    display: "none",
   },
 
   // FAB
@@ -1043,27 +1158,19 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   priorityButtons: {
-    flexDirection: "row",
-    gap: 5,
+    // Removed
   },
   priorityButton: {
-    flex: 1,
-    paddingVertical: 8,
-    backgroundColor: COLORS.cloud,
-    borderRadius: 8,
-    alignItems: "center",
+    // Removed
   },
   priorityButtonActive: {
-    backgroundColor: COLORS.leafGreen,
+    // Removed
   },
   priorityButtonText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.slate,
-    textTransform: "capitalize",
+    // Removed
   },
   priorityButtonTextActive: {
-    color: COLORS.white,
+    // Removed
   },
   categoryScroll: {
     marginBottom: 15,

@@ -20,7 +20,6 @@ import * as ImagePicker from "expo-image-picker"
 import { LinearGradient } from "expo-linear-gradient"
 import { useAuth } from "../AuthContext"
 import { soilTypes, waterSources, irrigationTypes, crops, fertilizers, pesticides } from "../soilTypes"
-import { useNavigation } from '@react-navigation/native'
 
 
 const { width } = Dimensions.get("window")
@@ -489,8 +488,6 @@ const FarmCard = ({ farm, index, isEditing, onChange, onEdit, onSave, onCancel, 
 
 export default function ProfilePage() {
   const { user, login, logout, phoneNumber } = useAuth()
-  const navigation = useNavigation() 
-
   const [farmer, setFarmer] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -871,9 +868,6 @@ const saveFarmData = async (farmId) => {
     }
   };
 
-  const handleGoBack = () => {
-    navigation.goBack() // This will go back to Settings
-  }
 
   if (loading && !farmer) {
     return (
@@ -922,13 +916,6 @@ const saveFarmData = async (farmId) => {
             colors={[COLORS.deepForest, COLORS.leafGreen]}
             style={styles.profileHeader}
           >
-            {/* Add Back Button */}
-            <TouchableOpacity style={styles.backButton} onPress={handleGoBack}>
-              <View style={styles.backButtonContainer}>
-                <Text style={styles.backButtonIcon}>←</Text>
-                <Text style={styles.backButtonText}>Settings</Text>
-              </View>
-            </TouchableOpacity>
 
             <View style={styles.headerContent}>
               <TouchableOpacity onPress={pickProfileImage} style={styles.profileImageContainer}>

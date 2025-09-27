@@ -22,7 +22,7 @@ import { useAuth } from '../AuthContext';
 
 const { width, height } = Dimensions.get("window");
 
-const API_BASE_URL = 'https://krishi-sakhi-umuz.onrender.com/api';
+const API_BASE_URL = 'https://krishi-sakhi-backup.onrender.com/api';
 
 // Using the same color palette from dashboard
 const COLORS = {

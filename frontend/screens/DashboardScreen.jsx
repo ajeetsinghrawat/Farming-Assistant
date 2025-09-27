@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from "react"
+import { useRef, useEffect, useState, useCallback } from "react"
 import {
   View,
   Text,
@@ -19,6 +19,7 @@ import {
   Pressable,
 } from "react-native"
 import {useAuth} from "../AuthContext"
+import { useNavigation } from '@react-navigation/native';
 const { width, height } = Dimensions.get("window")
 
 // Modern Agricultural Color Palette
@@ -61,6 +62,17 @@ function getRelativeTime(isoDate) {
   return "Just now"
 }
 
+// Helper: get formatted date string (e.g., Sunday, December 1, 2024)
+function getFormattedDate(dateObj) {
+  if (!dateObj) return ""
+  return dateObj.toLocaleDateString(undefined, {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  })
+}
+
 // Helper: guess category from article
 function guessCategory(article) {
   if (!article) return "General"
@@ -85,38 +97,61 @@ const LANGUAGE_OPTIONS = [
   { label: "Telugu", value: "te" },
   { label: "Tamil", value: "ta" },
   { label: "Kannada", value: "kn" },
+  { label: "Malayalam", value: "ml" },
   { label: "Punjabi", value: "pa" },
   { label: "Urdu", value: "ur" },
 ]
 
+// Weather code to emoji mapping
+const weatherCodeToEmoji = (code) => {
+  // Example mapping, adjust as needed
+  switch (code) {
+    case 0: return "☀️"; // Clear
+    case 1: return "🌤️"; // Mainly clear
+    case 2: return "⛅"; // Partly cloudy
+    case 3: return "☁️"; // Overcast
+    case 45: case 48: return "🌫️"; // Fog
+    case 51: case 53: case 55: return "🌦️"; // Drizzle
+    case 61: case 63: case 65: return "🌧️"; // Rain
+    case 71: case 73: case 75: return "🌨️"; // Snow
+    case 80: case 81: case 82: return "🌦️"; // Showers
+    case 95: return "⛈️"; // Thunderstorm
+    default: return "⛅";
+  }
+};
+
+const getDayOfWeek = (dateStr) => {
+  const date = new Date(dateStr);
+  return date.toLocaleDateString(undefined, { weekday: "short" });
+};
+
+// --- Lazy Load News State ---
+const NEWS_PAGE_SIZE = 5;
+
 const DashboardScreen = () => {
+  const navigation = useNavigation();
   const { user } = useAuth()
   const [refreshing, setRefreshing] = useState(false)
-  const [selectedMarketIndex, setSelectedMarketIndex] = useState(0)
   const [newsItems, setNewsItems] = useState([])
   const [newsLoading, setNewsLoading] = useState(true)
   const [newsError, setNewsError] = useState(null)
   const [newsLanguage, setNewsLanguage] = useState("en")
   const [langModalVisible, setLangModalVisible] = useState(false)
 
+  // Lazy load state
+  const [newsPage, setNewsPage] = useState(1)
+  const [newsAllLoaded, setNewsAllLoaded] = useState(false)
+  const [newsLazyLoading, setNewsLazyLoading] = useState(false)
+
   // Weather state
   const [weather, setWeather] = useState(null)
   const [weatherLoading, setWeatherLoading] = useState(true)
   const [weatherError, setWeatherError] = useState(null)
 
-  const commodities = [
-    { name: "Premium Rice", icon: "🌾", price: "$4.2", unit: "per kg", change: 2.5, trend: [4.0, 4.1, 4.0, 4.2], volume: "2.3k tons" },
-    { name: "Organic Corn", icon: "🌽", price: "$3.8", unit: "per kg", change: 1.8, trend: [3.5, 3.6, 3.7, 3.8], volume: "1.8k tons" },
-    { name: "Wheat Grade A", icon: "🌾", price: "$5.1", unit: "per kg", change: -0.5, trend: [5.3, 5.2, 5.2, 5.1], volume: "3.1k tons" },
-    { name: "Soybeans", icon: "🫘", price: "$6.3", unit: "per kg", change: 3.2, trend: [6.0, 6.1, 6.2, 6.3], volume: "1.5k tons" },
-  ]
-
-  const quickActions = [
-    { icon: "📊", label: "Analytics", color: COLORS.leafGreen },
-    { icon: "🚜", label: "Equipment", color: COLORS.skyBlue },
-    { icon: "💰", label: "Finance", color: COLORS.goldHarvest },
-    { icon: "🌱", label: "Crops", color: COLORS.coral },
-  ]
+  // User profile state
+  const [profile, setProfile] = useState(null)
+  const [profileLoading, setProfileLoading] = useState(true)
+  const [profileError, setProfileError] = useState(null)
 
   // Animation values
   const animatedValues = useRef({
@@ -130,35 +165,75 @@ const DashboardScreen = () => {
     slide: new Animated.Value(0),
   }).current
 
-  // Fetch news from /api/services/news
-  const fetchNews = async (lang = newsLanguage) => {
-    setNewsLoading(true)
-    setNewsError(null)
+  // Fetch user profile from /api/profile
+  const fetchProfile = async () => {
+    setProfileLoading(true)
+    setProfileError(null)
     try {
-      // Get Firebase ID token for authenticated requests
       if (!user) throw new Error("User not authenticated")
       const token = await user.getIdToken(true)
-      // Add language param to API
-      const url = `https://krishi-sakhi-umuz.onrender.com/api/services/news?language=${lang}`
+      const url = `https://krishi-sakhi-umuz.onrender.com/api/profile`
       const res = await fetch(url, {
         headers: {
           "Authorization": "Bearer " + token,
           "Content-Type": "application/json"
         }
       })
-      if (!res.ok) throw new Error("Failed to fetch news")
+      if (!res.ok) throw new Error("Failed to fetch profile")
       const data = await res.json()
-      if (data && Array.isArray(data.articles)) {
-        setNewsItems(data.articles)
-      } else {
-        setNewsItems([])
-      }
+      setProfile(data)
     } catch (err) {
-      setNewsError("Could not load news.")
-      setNewsItems([])
+      setProfileError("Could not load profile.")
+      setProfile(null)
     }
-    setNewsLoading(false)
+    setProfileLoading(false)
   }
+
+  // Fetch news from /api/services/news with lazy load support
+  const fetchNews = useCallback(
+    async (lang = newsLanguage, page = 1, append = false) => {
+      if (append) setNewsLazyLoading(true)
+      else setNewsLoading(true)
+      if (!append) setNewsError(null)
+      try {
+        // Get Firebase ID token for authenticated requests
+        if (!user) throw new Error("User not authenticated")
+        const token = await user.getIdToken(true)
+        // Add language param and pagination to API
+        const url = `https://krishi-sakhi-umuz.onrender.com/api/services/news?language=${lang}&page=${page}&pageSize=${NEWS_PAGE_SIZE}`
+        const res = await fetch(url, {
+          headers: {
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json"
+          }
+        })
+        if (!res.ok) throw new Error("Failed to fetch news")
+        const data = await res.json()
+        if (data && Array.isArray(data.articles)) {
+          if (append) {
+            // Remove duplicates by url
+            const newArticles = data.articles.filter(
+              a => !newsItems.some(b => b.url === a.url)
+            )
+            setNewsItems(prev => [...prev, ...newArticles])
+            if (newArticles.length < NEWS_PAGE_SIZE) setNewsAllLoaded(true)
+          } else {
+            setNewsItems(data.articles)
+            setNewsAllLoaded(data.articles.length < NEWS_PAGE_SIZE)
+          }
+        } else {
+          if (append) setNewsAllLoaded(true)
+          else setNewsItems([])
+        }
+      } catch (err) {
+        setNewsError("Could not load news.")
+        if (!append) setNewsItems([])
+      }
+      if (append) setNewsLazyLoading(false)
+      else setNewsLoading(false)
+    },
+    [user, newsItems, newsLanguage]
+  )
 
   // Fetch weather from /api/services/weather
   const fetchWeather = async () => {
@@ -174,9 +249,8 @@ const DashboardScreen = () => {
           "Content-Type": "application/json"
         }
       })
-      console.log("vjhvhj",res)
       if (!res.ok) throw new Error("Failed to fetch weather")
-        const data = await res.json()
+      const data = await res.json()
       setWeather(data)
     } catch (err) {
       setWeatherError("Could not load weather.")
@@ -185,8 +259,12 @@ const DashboardScreen = () => {
     setWeatherLoading(false)
   }
 
+  // Reset news on language change
   useEffect(() => {
-    fetchNews(newsLanguage)
+    setNewsPage(1)
+    setNewsAllLoaded(false)
+    fetchProfile()
+    fetchNews(newsLanguage, 1, false)
     fetchWeather()
     // Staggered entrance animations
     Animated.parallel([
@@ -259,10 +337,23 @@ const DashboardScreen = () => {
     // eslint-disable-next-line
   }, [newsLanguage])
 
+  // Lazy load more news when requested
+  const handleLoadMoreNews = useCallback(() => {
+    if (!newsLoading && !newsLazyLoading && !newsAllLoaded) {
+      const nextPage = newsPage + 1
+      setNewsPage(nextPage)
+      fetchNews(newsLanguage, nextPage, true)
+    }
+  }, [newsLoading, newsLazyLoading, newsAllLoaded, newsPage, newsLanguage, fetchNews])
+
+  // Reset lazy load state on refresh
   const onRefresh = () => {
     setRefreshing(true)
+    setNewsPage(1)
+    setNewsAllLoaded(false)
     Promise.all([
-      fetchNews(newsLanguage),
+      fetchProfile(),
+      fetchNews(newsLanguage, 1, false),
       fetchWeather(),
       new Promise(resolve => setTimeout(resolve, 1000)), // ensure at least 1s refresh
     ]).then(() => setRefreshing(false))
@@ -311,6 +402,38 @@ const DashboardScreen = () => {
     return found ? found.label : val
   }
 
+  // Get greeting based on time
+  const getGreeting = () => {
+    const now = new Date()
+    const hour = now.getHours()
+    if (hour < 12) return "Good Morning"
+    if (hour < 18) return "Good Afternoon"
+    return "Good Evening"
+  }
+
+  // Get today's date string
+  const getTodayDateString = () => {
+    const now = new Date()
+    return getFormattedDate(now)
+  }
+
+  // --- ScrollView onScroll handler for lazy load ---
+  const handleNewsScroll = useCallback(
+    (event) => {
+      const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent
+      // If user is within 200px of bottom, load more
+      if (
+        layoutMeasurement.height + contentOffset.y >= contentSize.height - 200 &&
+        !newsLoading &&
+        !newsLazyLoading &&
+        !newsAllLoaded
+      ) {
+        handleLoadMoreNews()
+      }
+    },
+    [newsLoading, newsLazyLoading, newsAllLoaded, handleLoadMoreNews]
+  )
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
@@ -319,7 +442,6 @@ const DashboardScreen = () => {
       <Animated.View style={[styles.header, { opacity: animatedValues.header }]}>
         <View style={styles.headerContent}>
           <View style={styles.headerLeft}>
-            
             <View>
               <Text style={styles.headerTitle}>Krishi Sakhi</Text>
               <Text style={styles.headerSubtitle}>Smart Agriculture</Text>
@@ -332,7 +454,10 @@ const DashboardScreen = () => {
                 <Text style={styles.notificationCount}>3</Text>
               </Animated.View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.profileButton}>
+            <TouchableOpacity
+              style={styles.profileButton}
+              onPress={() => navigation.navigate("Settings")}
+            >
               <Image 
                 source={{ uri: "https://i.pravatar.cc/100?img=12" }}
                 style={styles.profileImage}
@@ -349,15 +474,31 @@ const DashboardScreen = () => {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.leafGreen]} />
         }
+        onScroll={handleNewsScroll}
+        scrollEventThrottle={16}
       >
         {/* Welcome Card */}
         <Animated.View style={[styles.welcomeCard, getAnimatedStyle(animatedValues.welcome)]}>
           <View style={styles.welcomeContent}>
             <View>
-              <Text style={styles.welcomeGreeting}>Good Morning, John! 👋</Text>
-              <Text style={styles.welcomeDate}>Sunday, December 1, 2024</Text>
+              {profileLoading ? (
+                <Text style={styles.welcomeGreeting}>Loading...</Text>
+              ) : profileError ? (
+                <Text style={styles.welcomeGreeting}>Welcome!</Text>
+              ) : profile && profile.farmer ? (
+                <>
+                  <Text style={styles.welcomeGreeting}>
+                    {getGreeting()}, {profile.farmer.name || "Farmer"}! 👋
+                  </Text>
+                  <Text style={styles.welcomeDate}>{getTodayDateString()}</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.welcomeGreeting}>Welcome!</Text>
+                  <Text style={styles.welcomeDate}>{getTodayDateString()}</Text>
+                </>
+              )}
             </View>
-           
           </View>
         </Animated.View>
 
@@ -385,7 +526,9 @@ const DashboardScreen = () => {
                     <View style={styles.weatherLocation}>
                       <Text style={styles.locationIcon}>📍</Text>
                       <Text style={styles.locationText}>
-                        {weather.location?.name || "Unknown Location"}
+                        {typeof weather.location?.lat === "number" && typeof weather.location?.lon === "number"
+                          ? `Lat: ${weather.location.lat}, Lon: ${weather.location.lon}`
+                          : "Unknown Location"}
                       </Text>
                     </View>
                   </View>
@@ -393,50 +536,38 @@ const DashboardScreen = () => {
                     <View style={styles.weatherLeft}>
                       <View style={styles.temperatureContainer}>
                         <Text style={styles.temperature}>
-                          {typeof weather.current?.temperature === "number"
-                            ? Math.round(weather.current.temperature)
+                          {typeof weather.current?.temp === "number"
+                            ? Math.round(weather.current.temp)
                             : "--"}°
                         </Text>
                         <Text style={styles.temperatureUnit}>
-                          {weather.current?.unit || "C"}
+                          C
                         </Text>
                       </View>
                       <Text style={styles.weatherCondition}>
-                        {weather.current?.condition || "N/A"}
+                        {weather.current?.sky || weather.current?.sky_description || "N/A"}
                       </Text>
-                      <Text style={styles.weatherFeelsLike}>
-                        Feels like{" "}
-                        {typeof weather.current?.feels_like === "number"
-                          ? Math.round(weather.current.feels_like)
-                          : "--"}°
-                      </Text>
+                      {/* No "feels like" in API, so omit */}
                     </View>
                     <View style={styles.weatherRight}>
                       <Text style={styles.weatherEmoji}>
-                        {weather.current?.icon_emoji || "⛅"}
+                        {weatherCodeToEmoji(weather.current?.weathercode)}
                       </Text>
                       <View style={styles.weatherStats}>
-                        <View style={styles.weatherStat}>
-                          <Text style={styles.weatherStatIcon}>💧</Text>
-                          <Text style={styles.weatherStatValue}>
-                            {typeof weather.current?.humidity === "number"
-                              ? `${weather.current.humidity}%`
-                              : "--"}
-                          </Text>
-                        </View>
+                        {/* No humidity or UV in API, so only wind */}
                         <View style={styles.weatherStat}>
                           <Text style={styles.weatherStatIcon}>💨</Text>
                           <Text style={styles.weatherStatValue}>
-                            {typeof weather.current?.wind_speed === "number"
-                              ? `${weather.current.wind_speed}${weather.current?.wind_unit || "km/h"}`
+                            {typeof weather.current?.windspeed === "number"
+                              ? `${weather.current.windspeed} km/h`
                               : "--"}
                           </Text>
                         </View>
                         <View style={styles.weatherStat}>
-                          <Text style={styles.weatherStatIcon}>☀</Text>
+                          <Text style={styles.weatherStatIcon}>🧭</Text>
                           <Text style={styles.weatherStatValue}>
-                            {typeof weather.current?.uv_index === "number"
-                              ? `UV ${weather.current.uv_index}`
+                            {typeof weather.current?.winddirection === "number"
+                              ? `${weather.current.winddirection}°`
                               : "--"}
                           </Text>
                         </View>
@@ -444,17 +575,17 @@ const DashboardScreen = () => {
                     </View>
                   </View>
                   <View style={styles.weatherForecast}>
-                    {(weather.forecast?.slice?.(0, 5) || []).map((day, index) => (
+                    {(Array.isArray(weather.weekly) ? weather.weekly.slice(0, 5) : []).map((day, index) => (
                       <View key={day.date || index} style={styles.forecastDay}>
                         <Text style={styles.forecastDayText}>
-                          {day.day || "Day"}
+                          {getDayOfWeek(day.date)}
                         </Text>
                         <Text style={styles.forecastIcon}>
-                          {day.icon_emoji || (index % 2 === 0 ? "☀" : "⛅")}
+                          {weatherCodeToEmoji(day.weathercode)}
                         </Text>
                         <Text style={styles.forecastTemp}>
-                          {typeof day.temp_max === "number"
-                            ? `${Math.round(day.temp_max)}°`
+                          {typeof day.temp?.max === "number"
+                            ? `${Math.round(day.temp.max)}°`
                             : "--"}
                         </Text>
                       </View>
@@ -466,92 +597,7 @@ const DashboardScreen = () => {
           </ImageBackground>
         </Animated.View>
 
-        {/* Quick Actions */}
-        <Animated.View style={[styles.quickActionsContainer, getAnimatedStyle(animatedValues.actions)]}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.actionsScroll}>
-            {quickActions.map((action, index) => (
-              <TouchableOpacity key={index} style={styles.actionCard} activeOpacity={0.7}>
-                <View style={[styles.actionIconContainer, { backgroundColor: action.color + "15" }]}>
-                  <Text style={styles.actionIcon}>{action.icon}</Text>
-                </View>
-                <Text style={styles.actionLabel}>{action.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </Animated.View>
-
-        {/* Market Prices */}
-        <Animated.View style={[styles.marketSection, getAnimatedStyle(animatedValues.market)]}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>Live Market Prices</Text>
-              <View style={styles.liveIndicator}>
-                <Animated.View style={[styles.liveDot, { opacity: animatedValues.pulse }]} />
-                <Text style={styles.liveText}>Updated 2 min ago</Text>
-              </View>
-            </View>
-            <TouchableOpacity style={styles.seeAllButton}>
-              <Text style={styles.seeAllText}>View All</Text>
-              <Text style={styles.seeAllIcon}>→</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.marketScroll}>
-            {commodities.map((item, index) => (
-              <TouchableOpacity
-                key={index}
-                style={[
-                  styles.marketCard,
-                  selectedMarketIndex === index && styles.marketCardSelected
-                ]}
-                onPress={() => setSelectedMarketIndex(index)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.marketCardHeader}>
-                  <View style={styles.commodityIcon}>
-                    <Text style={styles.commodityEmoji}>{item.icon}</Text>
-                  </View>
-                  <View style={[
-                    styles.changeBadge,
-                    { backgroundColor: item.change > 0 ? COLORS.leafGreen + "15" : COLORS.coral + "15" }
-                  ]}>
-                    <Text style={[
-                      styles.changeText,
-                      { color: item.change > 0 ? COLORS.leafGreen : COLORS.coral }
-                    ]}>
-                      {item.change > 0 ? "↑" : "↓"} {Math.abs(item.change)}%
-                    </Text>
-                  </View>
-                </View>
-                
-                <Text style={styles.commodityName}>{item.name}</Text>
-                <View style={styles.priceContainer}>
-                  <Text style={styles.commodityPrice}>{item.price}</Text>
-                  <Text style={styles.commodityUnit}>{item.unit}</Text>
-                </View>
-                
-                <View style={styles.miniChart}>
-                  {item.trend.map((point, i) => (
-                    <View
-                      key={i}
-                      style={[
-                        styles.chartBar,
-                        { 
-                          height: (point / Math.max(...item.trend)) * 30,
-                          backgroundColor: i === item.trend.length - 1 ? COLORS.leafGreen : COLORS.slate + "30"
-                        }
-                      ]}
-                    />
-                  ))}
-                </View>
-                
-                <Text style={styles.volumeText}>Vol: {item.volume}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </Animated.View>
-
+        
         {/* News Section */}
         <Animated.View style={[styles.newsSection, getAnimatedStyle(animatedValues.news)]}>
           <View style={styles.sectionHeader}>
@@ -580,9 +626,6 @@ const DashboardScreen = () => {
                   {getLanguageLabel(newsLanguage)}
                 </Text>
                 <Text style={{ color: COLORS.slate, fontSize: 14 }}>▼</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.filterButton}>
-                <Text style={styles.filterIcon}>⚙</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -665,65 +708,95 @@ const DashboardScreen = () => {
               <Text style={{ color: COLORS.slate }}>No news available.</Text>
             </View>
           ) : (
-            newsItems.map((item, index) => {
-              // Compose fields for UI
-              const category = guessCategory(item)
-              const { bg, color } = getCategoryColor(category)
-              const readTime = getReadTime(item.content)
-              const time = getRelativeTime(item.publishedAt)
-              const image = item.urlToImage || "https://images.unsplash.com/photo-1464226184884-fa280b87c399?w=400&h=250&fit=crop"
-              return (
-                <TouchableOpacity
-                  key={item.url || index}
-                  style={styles.newsCard}
-                  activeOpacity={0.9}
-                  onPress={() => {
-                    if (item.url) Linking.openURL(item.url)
-                  }}
-                >
-                  <Image source={{ uri: image }} style={styles.newsImage} />
-                  <View style={styles.newsContent}>
-                    <View style={styles.newsHeader}>
-                      <View style={[
-                        styles.categoryBadge,
-                        { backgroundColor: bg }
-                      ]}>
-                        <Text style={[
-                          styles.categoryText,
-                          { color }
-                        ]}>
-                          {category}
-                        </Text>
+            <>
+              {/* Sort newsItems by publishedAt descending (latest first) */}
+              {[...newsItems]
+                .sort((a, b) => {
+                  const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+                  const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+                  return dateB - dateA;
+                })
+                .map((item, index) => {
+                  // Compose fields for UI
+                  const category = guessCategory(item)
+                  const { bg, color } = getCategoryColor(category)
+                  const readTime = getReadTime(item.content)
+                  const time = getRelativeTime(item.publishedAt)
+                  const image = item.urlToImage || "https://images.unsplash.com/photo-1464226184884-fa280b87c399?w=400&h=250&fit=crop"
+                  return (
+                    <TouchableOpacity
+                      key={item.url || index}
+                      style={styles.newsCard}
+                      activeOpacity={0.9}
+                      onPress={() => {
+                        if (item.url) Linking.openURL(item.url)
+                      }}
+                    >
+                      <Image source={{ uri: image }} style={styles.newsImage} />
+                      <View style={styles.newsContent}>
+                        <View style={styles.newsHeader}>
+                          <View style={[
+                            styles.categoryBadge,
+                            { backgroundColor: bg }
+                          ]}>
+                            <Text style={[
+                              styles.categoryText,
+                              { color }
+                            ]}>
+                              {category}
+                            </Text>
+                          </View>
+                          <Text style={styles.readTime}>{readTime}</Text>
+                        </View>
+                        <Text style={styles.newsTitle}>{item.title}</Text>
+                        <Text style={styles.newsSummary}>{item.description}</Text>
+                        <View style={styles.newsFooter}>
+                          <Text style={styles.newsTime}>{time}</Text>
+                          <TouchableOpacity
+                            style={styles.readButton}
+                            onPress={() => {
+                              if (item.url) Linking.openURL(item.url)
+                            }}
+                          >
+                            <Text style={styles.readButtonText}>Read</Text>
+                            <Text style={styles.readButtonIcon}>→</Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                      <Text style={styles.readTime}>{readTime}</Text>
-                    </View>
-                    
-                    <Text style={styles.newsTitle}>{item.title}</Text>
-                    <Text style={styles.newsSummary}>{item.description}</Text>
-                    
-                    <View style={styles.newsFooter}>
-                      <Text style={styles.newsTime}>{time}</Text>
-                      <TouchableOpacity
-                        style={styles.readButton}
-                        onPress={() => {
-                          if (item.url) Linking.openURL(item.url)
-                        }}
-                      >
-                        <Text style={styles.readButtonText}>Read More</Text>
-                        <Text style={styles.readButtonIcon}>→</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              )
-            })
+                    </TouchableOpacity>
+                  )
+                })}
+              {/* Lazy load indicator and "Load More" */}
+              {newsLazyLoading && (
+                <View style={{ alignItems: "center", marginVertical: 20 }}>
+                  <ActivityIndicator size="small" color={COLORS.leafGreen} />
+                </View>
+              )}
+              {!newsAllLoaded && !newsLazyLoading && (
+                <View style={{ alignItems: "center", marginVertical: 10 }}>
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: COLORS.leafGreen,
+                      paddingHorizontal: 24,
+                      paddingVertical: 10,
+                      borderRadius: 20,
+                    }}
+                    onPress={handleLoadMoreNews}
+                  >
+                    <Text style={{ color: COLORS.white, fontWeight: "700" }}>Load More</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {newsAllLoaded && (
+                <View style={{ alignItems: "center", marginVertical: 10 }}>
+                  <Text style={{ color: COLORS.slate, fontSize: 13 }}>No more news.</Text>
+                </View>
+              )}
+            </>
           )}
         </Animated.View>
-
         <View style={{ height: 100 }} />
       </ScrollView>
-
-      
     </View>
   )
 }
@@ -1210,7 +1283,7 @@ const styles = StyleSheet.create({
 
   // News Section
   newsSection: {
-    marginBottom: 20,
+    marginBottom: 0,
   },
   sectionSubtitle: {
     fontSize: 12,
