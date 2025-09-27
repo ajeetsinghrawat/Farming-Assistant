@@ -14,14 +14,46 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  KeyboardAvoidingView,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Location from "expo-location";
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {useAuth} from "../AuthContext"
 import { auth } from '../firebase';
 import { soilTypes, waterSources, irrigationTypes, crops, fertilizers, pesticides } from "../soilTypes";
 
 const { width, height } = Dimensions.get("window");
+
+// Land units for agricultural use
+const landUnits = [
+  "acre",
+  "hectare", 
+  "square meter",
+  "square feet",
+  "square kilometer",
+  "bigha",
+  "katha",
+  "cent",
+  "guntha",
+  "marla"
+];
+
+// Language options
+const languages = [
+  "English",
+  "Hindi",
+  "Malayalam",
+  "Tamil",
+  "Telugu",
+  "Kannada",
+  "Bengali",
+  "Gujarati",
+  "Marathi",
+  "Punjabi",
+  "Odia",
+  "Assamese"
+];
 
 const COLORS = {
   primary: "#16A34A",
@@ -43,6 +75,7 @@ const FarmerRegistration = ({ route, navigation }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const insets = useSafeAreaInsets();
 
   // Farmer details
   const [farmerData, setFarmerData] = useState({
@@ -50,7 +83,7 @@ const FarmerRegistration = ({ route, navigation }) => {
     email: "",
     phone: phoneNumber || "",
     age: "",
-    language: "ml",
+    language: "",
     experience: "",
     district: "",
     state: "",
@@ -79,6 +112,10 @@ const FarmerRegistration = ({ route, navigation }) => {
   const [showWaterSourceModal, setShowWaterSourceModal] = useState(false);
   const [showIrrigationModal, setShowIrrigationModal] = useState(false);
   const [showCropsModal, setShowCropsModal] = useState(false);
+  const [showFertilizersModal, setShowFertilizersModal] = useState(false);
+  const [showPesticidesModal, setShowPesticidesModal] = useState(false);
+  const [showLandUnitModal, setShowLandUnitModal] = useState(false);
+  const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [cropsModalType, setCropsModalType] = useState("primary"); // 'primary' or 'secondary'
 
   // Validation errors
@@ -256,240 +293,295 @@ const FarmerRegistration = ({ route, navigation }) => {
   };
 
   const renderStep1 = () => (
-    <ScrollView style={styles.stepContainer}>
-      <Text style={styles.stepTitle}>Personal Information</Text>
-      <Text style={styles.stepSubtitle}>Tell us about yourself</Text>
+    <KeyboardAvoidingView 
+      style={{ flex: 1 }} 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
+    >
+      <ScrollView 
+        style={styles.stepContainer}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1 }}
+      >
+        <Text style={styles.stepTitle}>Personal Information</Text>
+        <Text style={styles.stepSubtitle}>Tell us about yourself</Text>
 
-      <View style={styles.formContainer}>
-        <InputField
-          label="Full Name *"
-          value={farmerData.name}
-          onChangeText={(text) => setFarmerData(prev => ({ ...prev, name: text }))}
-          placeholder="Enter your full name"
-          error={errors.name}
-        />
+        <View style={styles.formContainer}>
+          <InputField
+            label="Full Name *"
+            value={farmerData.name}
+            onChangeText={(text) => setFarmerData(prev => ({ ...prev, name: text }))}
+            placeholder="Enter your full name"
+            error={errors.name}
+          />
 
-        <InputField
-          label="Phone Number"
-          value={phoneNumber}
-          placeholder={phoneNumber}
-          editable={false}
-        />
-        
-        <InputField
-          label="Email Address (Optional)"
-          value={farmerData.email}
-          onChangeText={(text) => setFarmerData(prev => ({ ...prev, email: text }))}
-          placeholder="your.email@example.com"
-          keyboardType="email-address"
-          error={errors.email}
-        />
+          <InputField
+            label="Phone Number"
+            value={phoneNumber}
+            placeholder={phoneNumber}
+            editable={false}
+          />
+          
+          <InputField
+            label="Email Address (Optional)"
+            value={farmerData.email}
+            onChangeText={(text) => setFarmerData(prev => ({ ...prev, email: text }))}
+            placeholder="your.email@example.com"
+            keyboardType="email-address"
+            error={errors.email}
+          />
 
-        <InputField
-          label="Age *"
-          value={farmerData.age}
-          onChangeText={(text) => setFarmerData(prev => ({ ...prev, age: text.replace(/[^0-9]/g, '') }))}
-          placeholder="Enter your age"
-          keyboardType="numeric"
-          error={errors.age}
-        />
+          <InputField
+            label="Age *"
+            value={farmerData.age}
+            onChangeText={(text) => setFarmerData(prev => ({ ...prev, age: text.replace(/[^0-9]/g, '') }))}
+            placeholder="Enter your age"
+            keyboardType="numeric"
+            error={errors.age}
+          />
+          
+          {/* Language Dropdown */}
+          <Text style={styles.label}>Language</Text>
+          <TouchableOpacity 
+            style={styles.dropdown}
+            onPress={() => setShowLanguageModal(true)}
+          >
+            <Text style={farmerData.language ? styles.dropdownText : styles.placeholderText}>
+              {farmerData.language || "Select preferred language"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
 
-        <InputField
-          label="Farming Experience (Years)"
-          value={farmerData.experience}
-          onChangeText={(text) => setFarmerData(prev => ({ ...prev, experience: text }))}
-          placeholder="Years of farming experience"
-          keyboardType="numeric"
-        />
-      </View>
-    </ScrollView>
+          <InputField
+            label="Farming Experience (Years)"
+            value={farmerData.experience}
+            onChangeText={(text) => setFarmerData(prev => ({ ...prev, experience: text }))}
+            placeholder="Years of farming experience"
+            keyboardType="numeric"
+          />
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 
   const renderStep2 = () => (
-    <ScrollView style={styles.stepContainer}>
-      <Text style={styles.stepTitle}>Farm Details</Text>
-      <Text style={styles.stepSubtitle}>Tell us about your farm</Text>
+    <KeyboardAvoidingView 
+      style={{ flex: 1 }} 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
+    >
+      <ScrollView 
+        style={styles.stepContainer}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1 }}
+      >
+        <Text style={styles.stepTitle}>Farm Details</Text>
+        <Text style={styles.stepSubtitle}>Tell us about your farm</Text>
 
-      <View style={styles.formContainer}>
-        {/* Location Picker */}
-        <TouchableOpacity 
-          style={[styles.locationButton, errors.coordinates && styles.inputError]}
-          onPress={getCurrentLocation}
-          disabled={locationLoading}
-        >
-          <LinearGradient
-            colors={[COLORS.accent, COLORS.primary]}
-            style={styles.locationButtonGradient}
+        <View style={styles.formContainer}>
+          {/* Location Picker */}
+          <TouchableOpacity 
+            style={[styles.locationButton, errors.coordinates && styles.inputError]}
+            onPress={getCurrentLocation}
+            disabled={locationLoading}
           >
-            {locationLoading ? (
-              <ActivityIndicator color="white" />
-            ) : (
-              <>
-                <Text style={styles.locationButtonText}>📍 Get Farm Location</Text>
-                <Text style={styles.locationButtonSubtext}>
-                  {farmData.coordinates ? "Location captured!" : "Tap to get coordinates"}
-                </Text>
-              </>
-            )}
-          </LinearGradient>
-        </TouchableOpacity>
-
-        {errors.coordinates && <Text style={styles.errorText}>{errors.coordinates}</Text>}
-          
-        <View style={styles.row}>
-          <View style={styles.flex1}>
-            <InputField
-              label="Village *"
-              value={farmerData.village}
-              onChangeText={(text) => setFarmerData(prev => ({ ...prev, village: text }))}
-              placeholder="Village name"
-              error={errors.village}
-            />
-          </View>
-          <View style={styles.flex1}>
-            <InputField
-              label="Pincode *"
-              value={farmerData.pincode}
-              onChangeText={(text) => setFarmerData(prev => ({ ...prev, pincode: text.replace(/[^0-9]/g, '') }))}
-              placeholder="6-digit pincode"
-              keyboardType="numeric"
-              error={errors.pincode}
-            />
-          </View>
-        </View>
-
-        <View style={styles.row}>
-          <View style={styles.flex1}>
-            <InputField
-              label="District *"
-              value={farmerData.district}
-              onChangeText={(text) => setFarmerData(prev => ({ ...prev, district: text }))}
-              placeholder="District"
-              error={errors.district}
-            />
-          </View>
-          <View style={styles.flex1}>
-            <InputField
-              label="State *"
-              value={farmerData.state}
-              onChangeText={(text) => setFarmerData(prev => ({ ...prev, state: text }))}
-              placeholder="State"
-              error={errors.state}
-            />
-          </View>
-        </View>
-
-        {/* Land Size */}
-        <View style={styles.row}>
-          <View style={styles.flex2}>
-            <InputField
-              label="Land Size *"
-              value={farmData.landSize}
-              onChangeText={(text) => setFarmData(prev => ({ ...prev, landSize: text.replace(/[^0-9.]/g, '') }))}
-              placeholder="e.g., 2.5"
-              keyboardType="decimal-pad"
-              error={errors.landSize}
-            />
-          </View>
-          <View style={styles.flex1}>
-            <Text style={styles.label}>Unit</Text>
-            <TouchableOpacity 
-              style={styles.dropdown}
-              onPress={() => setFarmData(prev => ({ 
-                ...prev, 
-                landUnit: prev.landUnit === "acre" ? "hectare" : "acre" 
-              }))}
+            <LinearGradient
+              colors={['#EF4444', '#DC2626']}
+              style={styles.locationButtonGradient}
             >
-              <Text style={styles.dropdownText}>{farmData.landUnit}</Text>
-              <Text style={styles.dropdownIcon}>▼</Text>
+              {locationLoading ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <>
+                  <Text style={styles.locationButtonText}>
+                    <Text style={{ color: '#10B981' }}></Text> Get Farm Location
+                  </Text>
+                  <Text style={styles.locationButtonSubtext}>
+                    {farmData.coordinates ? "Location captured!" : "Tap to get coordinates"}
+                  </Text>
+                </>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+
+          {errors.coordinates && <Text style={styles.errorText}>{errors.coordinates}</Text>}
+            
+          <View style={styles.row}>
+            <View style={styles.flex1}>
+              <InputField
+                label="Village *"
+                value={farmerData.village}
+                onChangeText={(text) => setFarmerData(prev => ({ ...prev, village: text }))}
+                placeholder="Village name"
+                error={errors.village}
+              />
+            </View>
+            <View style={styles.flex1}>
+              <InputField
+                label="Pincode *"
+                value={farmerData.pincode}
+                onChangeText={(text) => setFarmerData(prev => ({ ...prev, pincode: text.replace(/[^0-9]/g, '') }))}
+                placeholder="6-digit pincode"
+                keyboardType="numeric"
+                error={errors.pincode}
+              />
+            </View>
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.flex1}>
+              <InputField
+                label="District *"
+                value={farmerData.district}
+                onChangeText={(text) => setFarmerData(prev => ({ ...prev, district: text }))}
+                placeholder="District"
+                error={errors.district}
+              />
+            </View>
+            <View style={styles.flex1}>
+              <InputField
+                label="State *"
+                value={farmerData.state}
+                onChangeText={(text) => setFarmerData(prev => ({ ...prev, state: text }))}
+                placeholder="State"
+                error={errors.state}
+              />
+            </View>
+          </View>
+
+          {/* Land Size */}
+          <View style={styles.row}>
+            <View style={styles.flex2}>
+              <InputField
+                label="Land Size *"
+                value={farmData.landSize}
+                onChangeText={(text) => setFarmData(prev => ({ ...prev, landSize: text.replace(/[^0-9.]/g, '') }))}
+                placeholder="e.g., 2.5"
+                keyboardType="decimal-pad"
+                error={errors.landSize}
+              />
+            </View>
+            <View style={styles.flex1}>
+              <Text style={styles.label}>Unit</Text>
+              <TouchableOpacity 
+                style={styles.dropdown}
+                onPress={() => setShowLandUnitModal(true)}
+              >
+                <Text style={styles.dropdownText}>{farmData.landUnit}</Text>
+                <Text style={styles.dropdownIcon}>▼</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Soil Type Selection */}
+          <Text style={styles.label}>Soil Type *</Text>
+          <TouchableOpacity 
+            style={[styles.dropdown, errors.soilType && styles.inputError]}
+            onPress={() => setShowSoilModal(true)}
+          >
+            <Text style={farmData.soilType ? styles.dropdownText : styles.placeholderText}>
+              {farmData.soilType ? soilTypes.find(s => s.value === farmData.soilType)?.name : "Select soil type"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
+          {errors.soilType && <Text style={styles.errorText}>{errors.soilType}</Text>}
+
+          {/* Water Source */}
+          <Text style={styles.label}>Water Source *</Text>
+          <TouchableOpacity 
+            style={[styles.dropdown, errors.waterSource && styles.inputError]}
+            onPress={() => setShowWaterSourceModal(true)}
+          >
+            <Text style={farmData.waterSource ? styles.dropdownText : styles.placeholderText}>
+              {farmData.waterSource || "Select water source"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
+          {errors.waterSource && <Text style={styles.errorText}>{errors.waterSource}</Text>}
+
+          {/* Irrigation Type */}
+          <Text style={styles.label}>Irrigation Type *</Text>
+          <TouchableOpacity 
+            style={[styles.dropdown, errors.irrigationType && styles.inputError]}
+            onPress={() => setShowIrrigationModal(true)}
+          >
+            <Text style={farmData.irrigationType ? styles.dropdownText : styles.placeholderText}>
+              {farmData.irrigationType || "Select irrigation type"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
+          {errors.irrigationType && <Text style={styles.errorText}>{errors.irrigationType}</Text>}
+
+          {/* Primary Crops */}
+          <Text style={styles.label}>Primary Crops *</Text>
+          <TouchableOpacity 
+            style={[styles.dropdown, errors.primaryCrops && styles.inputError]}
+            onPress={() => {
+              setCropsModalType("primary");
+              setShowCropsModal(true);
+            }}
+          >
+            <Text style={farmData.primaryCrops.length > 0 ? styles.dropdownText : styles.placeholderText}>
+              {farmData.primaryCrops.length > 0 ? `${farmData.primaryCrops.length} selected` : "Select primary crops"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
+          {errors.primaryCrops && <Text style={styles.errorText}>{errors.primaryCrops}</Text>}
+
+          {/* Secondary Crops */}
+          <Text style={styles.label}>Secondary Crops</Text>
+          <TouchableOpacity 
+            style={styles.dropdown}
+            onPress={() => {
+              setCropsModalType("secondary");
+              setShowCropsModal(true);
+            }}
+          >
+            <Text style={farmData.secondaryCrops.length > 0 ? styles.dropdownText : styles.placeholderText}>
+              {farmData.secondaryCrops.length > 0 ? `${farmData.secondaryCrops.length} selected` : "Select secondary crops"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
+
+          {/* Fertilizers */}
+          <Text style={styles.label}>Fertilizers Used</Text>
+          <TouchableOpacity 
+            style={styles.dropdown}
+            onPress={() => setShowFertilizersModal(true)}
+          >
+            <Text style={farmData.fertilizers.length > 0 ? styles.dropdownText : styles.placeholderText}>
+              {farmData.fertilizers.length > 0 ? `${farmData.fertilizers.length} selected` : "Select fertilizers"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
+
+          {/* Pesticides */}
+          <Text style={styles.label}>Pesticides Used</Text>
+          <TouchableOpacity 
+            style={styles.dropdown}
+            onPress={() => setShowPesticidesModal(true)}
+          >
+            <Text style={farmData.pesticides.length > 0 ? styles.dropdownText : styles.placeholderText}>
+              {farmData.pesticides.length > 0 ? `${farmData.pesticides.length} selected` : "Select pesticides"}
+            </Text>
+            <Text style={styles.dropdownIcon}>▼</Text>
+          </TouchableOpacity>
+
+          {/* Organic Practices - Moved to last */}
+          <View style={styles.checkboxContainer}>
+            <TouchableOpacity
+              style={styles.checkbox}
+              onPress={() => setFarmData(prev => ({ ...prev, organicPractices: !prev.organicPractices }))}
+            >
+              <View style={[styles.checkboxBox, farmData.organicPractices && styles.checkboxChecked]}>
+                {farmData.organicPractices && <Text style={styles.checkboxTick}>✓</Text>}
+              </View>
+              <Text style={styles.checkboxLabel}>Follow organic farming practices</Text>
             </TouchableOpacity>
           </View>
         </View>
-
-        {/* Soil Type Selection */}
-        <Text style={styles.label}>Soil Type *</Text>
-        <TouchableOpacity 
-          style={[styles.dropdown, errors.soilType && styles.inputError]}
-          onPress={() => setShowSoilModal(true)}
-        >
-          <Text style={farmData.soilType ? styles.dropdownText : styles.placeholderText}>
-            {farmData.soilType ? soilTypes.find(s => s.value === farmData.soilType)?.name : "Select soil type"}
-          </Text>
-          <Text style={styles.dropdownIcon}>▼</Text>
-        </TouchableOpacity>
-        {errors.soilType && <Text style={styles.errorText}>{errors.soilType}</Text>}
-
-        {/* Water Source */}
-        <Text style={styles.label}>Water Source *</Text>
-        <TouchableOpacity 
-          style={[styles.dropdown, errors.waterSource && styles.inputError]}
-          onPress={() => setShowWaterSourceModal(true)}
-        >
-          <Text style={farmData.waterSource ? styles.dropdownText : styles.placeholderText}>
-            {farmData.waterSource || "Select water source"}
-          </Text>
-          <Text style={styles.dropdownIcon}>▼</Text>
-        </TouchableOpacity>
-        {errors.waterSource && <Text style={styles.errorText}>{errors.waterSource}</Text>}
-
-        {/* Irrigation Type */}
-        <Text style={styles.label}>Irrigation Type *</Text>
-        <TouchableOpacity 
-          style={[styles.dropdown, errors.irrigationType && styles.inputError]}
-          onPress={() => setShowIrrigationModal(true)}
-        >
-          <Text style={farmData.irrigationType ? styles.dropdownText : styles.placeholderText}>
-            {farmData.irrigationType || "Select irrigation type"}
-          </Text>
-          <Text style={styles.dropdownIcon}>▼</Text>
-        </TouchableOpacity>
-        {errors.irrigationType && <Text style={styles.errorText}>{errors.irrigationType}</Text>}
-
-        {/* Organic Practices */}
-        <View style={styles.checkboxContainer}>
-          <TouchableOpacity
-            style={styles.checkbox}
-            onPress={() => setFarmData(prev => ({ ...prev, organicPractices: !prev.organicPractices }))}
-          >
-            <View style={[styles.checkboxBox, farmData.organicPractices && styles.checkboxChecked]}>
-              {farmData.organicPractices && <Text style={styles.checkboxTick}>✓</Text>}
-            </View>
-            <Text style={styles.checkboxLabel}>Follow organic farming practices</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Primary Crops */}
-        <Text style={styles.label}>Primary Crops *</Text>
-        <TouchableOpacity 
-          style={[styles.dropdown, errors.primaryCrops && styles.inputError]}
-          onPress={() => {
-            setCropsModalType("primary");
-            setShowCropsModal(true);
-          }}
-        >
-          <Text style={farmData.primaryCrops.length > 0 ? styles.dropdownText : styles.placeholderText}>
-            {farmData.primaryCrops.length > 0 ? `${farmData.primaryCrops.length} selected` : "Select primary crops"}
-          </Text>
-          <Text style={styles.dropdownIcon}>▼</Text>
-        </TouchableOpacity>
-        {errors.primaryCrops && <Text style={styles.errorText}>{errors.primaryCrops}</Text>}
-
-        {/* Secondary Crops */}
-        <Text style={styles.label}>Secondary Crops</Text>
-        <TouchableOpacity 
-          style={styles.dropdown}
-          onPress={() => {
-            setCropsModalType("secondary");
-            setShowCropsModal(true);
-          }}
-        >
-          <Text style={farmData.secondaryCrops.length > 0 ? styles.dropdownText : styles.placeholderText}>
-            {farmData.secondaryCrops.length > 0 ? `${farmData.secondaryCrops.length} selected` : "Select secondary crops"}
-          </Text>
-          <Text style={styles.dropdownIcon}>▼</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 
   const renderStep3 = () => (
@@ -505,6 +597,7 @@ const FarmerRegistration = ({ route, navigation }) => {
           <ReviewItem label="Email" value={farmerData.email} />
           <ReviewItem label="Phone" value={phoneNumber} />
           <ReviewItem label="Age" value={farmerData.age} />
+          <ReviewItem label="Language" value={farmerData.language || "Not specified"} />
           <ReviewItem label="Experience" value={farmerData.experience ? `${farmerData.experience} years` : "Not specified"} />
           <ReviewItem label="Address" value={`${farmerData.village}, ${farmerData.district}, ${farmerData.state} - ${farmerData.pincode}`} />
         </View>
@@ -520,30 +613,39 @@ const FarmerRegistration = ({ route, navigation }) => {
           <ReviewItem label="Organic Farming" value={farmData.organicPractices ? "Yes" : "No"} />
           <ReviewItem label="Primary Crops" value={farmData.primaryCrops.join(", ") || "Not set"} />
           <ReviewItem label="Secondary Crops" value={farmData.secondaryCrops.join(", ") || "Not set"} />
+          <ReviewItem label="Fertilizers" value={farmData.fertilizers.join(", ") || "Not set"} />
+          <ReviewItem label="Pesticides" value={farmData.pesticides.join(", ") || "Not set"} />
         </View>
       </ScrollView>
 
-      <TouchableOpacity 
-        style={styles.submitButton}
-        onPress={submitRegistration}
-        disabled={loading}
-      >
-        <LinearGradient
-          colors={[COLORS.primary, COLORS.primaryDark]}
-          style={styles.submitButtonGradient}
+      {/* Combined button container for review page */}
+      <View style={[styles.reviewButtonContainer, { paddingBottom: insets.bottom }]}>
+        <TouchableOpacity style={styles.reviewPrevButton} onPress={prevStep}>
+          <Text style={styles.prevButtonText}>Previous</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity 
+          style={styles.submitButton}
+          onPress={submitRegistration}
+          disabled={loading}
         >
-          {loading ? (
-            <ActivityIndicator color="white" />
-          ) : (
-            <Text style={styles.submitButtonText}>Complete Registration</Text>
-          )}
-        </LinearGradient>
-      </TouchableOpacity>
+          <LinearGradient
+            colors={[COLORS.primary, COLORS.primaryDark]}
+            style={styles.submitButtonGradient}
+          >
+            {loading ? (
+              <ActivityIndicator color="white" />
+            ) : (
+              <Text style={styles.submitButtonText}>Complete Registration</Text>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
       
       {/* Progress Bar */}
@@ -574,7 +676,7 @@ const FarmerRegistration = ({ route, navigation }) => {
 
       {/* Navigation Buttons */}
       {currentStep < 3 && (
-        <View style={styles.navigationButtons}>
+        <View style={[styles.navigationButtons, { paddingBottom: insets.bottom }]}>
           {currentStep > 1 && (
             <TouchableOpacity style={styles.prevButton} onPress={prevStep}>
               <Text style={styles.prevButtonText}>Previous</Text>
@@ -629,6 +731,34 @@ const FarmerRegistration = ({ route, navigation }) => {
         singleSelect={true}
       />
 
+      {/* Land Unit Modal */}
+      <SelectionModal
+        visible={showLandUnitModal}
+        title="Select Land Unit"
+        items={landUnits}
+        selectedItems={[farmData.landUnit]}
+        onClose={() => setShowLandUnitModal(false)}
+        onSelect={(item) => {
+          setFarmData(prev => ({ ...prev, landUnit: item }));
+          setShowLandUnitModal(false);
+        }}
+        singleSelect={true}
+      />
+
+      {/* Language Selection Modal */}
+      <SelectionModal
+        visible={showLanguageModal}
+        title="Select Language"
+        items={languages}
+        selectedItems={[farmerData.language]}
+        onClose={() => setShowLanguageModal(false)}
+        onSelect={(item) => {
+          setFarmerData(prev => ({ ...prev, language: item }));
+          setShowLanguageModal(false);
+        }}
+        singleSelect={true}
+      />
+
       {/* Crops Selection Modal */}
       <SelectionModal
         visible={showCropsModal}
@@ -642,7 +772,29 @@ const FarmerRegistration = ({ route, navigation }) => {
         )}
         singleSelect={false}
       />
-    </View>
+
+      {/* Fertilizers Selection Modal */}
+      <SelectionModal
+        visible={showFertilizersModal}
+        title="Select Fertilizers"
+        items={fertilizers}
+        selectedItems={farmData.fertilizers}
+        onClose={() => setShowFertilizersModal(false)}
+        onSelect={(item) => handleMultiSelect('fertilizers', item)}
+        singleSelect={false}
+      />
+
+      {/* Pesticides Selection Modal */}
+      <SelectionModal
+        visible={showPesticidesModal}
+        title="Select Pesticides"
+        items={pesticides}
+        selectedItems={farmData.pesticides}
+        onClose={() => setShowPesticidesModal(false)}
+        onSelect={(item) => handleMultiSelect('pesticides', item)}
+        singleSelect={false}
+      />
+    </SafeAreaView>
   );
 };
 
@@ -760,7 +912,6 @@ const styles = StyleSheet.create({
   },
   progressContainer: {
     padding: 20,
-    paddingTop: Platform.OS === 'ios' ? 60 : StatusBar.currentHeight + 20,
     backgroundColor: COLORS.surface,
   },
   progressBar: {
@@ -945,6 +1096,14 @@ const styles = StyleSheet.create({
     padding: 16,
     alignItems: 'center',
   },
+  reviewPrevButton: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    width: '100%',
+  },
   prevButtonText: {
     color: COLORS.text,
     fontSize: 16,
@@ -996,8 +1155,15 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'right',
   },
+  submitButtonContainer: {
+    padding: 20,
+  },
+  reviewButtonContainer: {
+    padding: 20,
+    paddingTop: 5,
+    gap: 10,
+  },
   submitButton: {
-    margin: 20,
     borderRadius: 12,
     overflow: 'hidden',
   },
