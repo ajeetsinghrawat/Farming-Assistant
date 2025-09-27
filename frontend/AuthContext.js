@@ -1,126 +1,93 @@
 // AuthContext.js
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import React, { createContext, useState, useEffect, useContext } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { collection, query, where, getDocs, getFirestore } from 'firebase/firestore';
 import { auth } from './firebase';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const db = getFirestore();
 
 const AuthContext = createContext();
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
+export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(null);               // Firebase user object
+  const [profileExists, setProfileExists] = useState(false); // Whether farmer profile exists
+  const [loading, setLoading] = useState(true);         // Loading state
+  const [phoneNumber, setPhoneNumber] = useState('');   // Phone number entered on login
+  const [language, setLanguage] = useState('');         // User language
 
+  // Function to check if profile exists in Firestore
+  const checkProfile = async (firebaseUid) => {
+    try {
+      const q = query(collection(db, 'farmers'), where('firebaseUid', '==', firebaseUid));
+      const querySnapshot = await getDocs(q);
+      if (!querySnapshot.empty) {
+        return querySnapshot.docs[0].data(); // return user data
+      }
+      return null;
+    } catch (err) {
+      console.error('Firestore error:', err);
+      return null;
+    }
+  };
+
+  // Listen to Firebase auth state changes
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         setUser(firebaseUser);
-        
-        // Check if we have stored authentication state
-        const storedAuth = await AsyncStorage.getItem('isAuthenticated');
-        if (storedAuth === 'true') {
-          setIsAuthenticated(true);
-        }
-        
-        // Refresh token on auth state change
-        try {
-          await firebaseUser.getIdToken(true);
-        } catch (error) {
-          console.error('Error refreshing token:', error);
-        }
+        setPhoneNumber(firebaseUser.phoneNumber || '');
+        const userData = await checkProfile(firebaseUser.uid);
+        setProfileExists(!!userData);
+        setLanguage(userData?.language || ''); // set language from Firestore
       } else {
         setUser(null);
-        setIsAuthenticated(false);
+        setProfileExists(false);
+        setPhoneNumber('');
+        setLanguage('');
       }
       setLoading(false);
     });
 
-    return unsubscribe;
+    return () => unsubscribe();
   }, []);
 
-  const login = async (userData) => {
-    try {
-      setUser(userData);
-      setIsAuthenticated(true);
-      await AsyncStorage.setItem('isAuthenticated', 'true');
-      await AsyncStorage.setItem('userData', JSON.stringify(userData));
-    } catch (error) {
-      console.error('Error during login:', error);
-      throw error;
-    }
+  // Call after OTP verification / manual login
+  const login = async (firebaseUser, phone = '') => {
+    setLoading(true);
+    setUser(firebaseUser);
+    setPhoneNumber(phone || firebaseUser.phoneNumber || '');
+    const userData = await checkProfile(firebaseUser.uid);
+    setProfileExists(!!userData);
+    setLanguage(userData?.language || '');
+    setLoading(false);
   };
 
   const logout = async () => {
-    try {
-      await signOut(auth);
-      setUser(null);
-      setIsAuthenticated(false);
-      await AsyncStorage.multiRemove([
-        'isAuthenticated', 
-        'userData', 
-        'farmerData', 
-        'userIdToken',
-        'userPhone'
-      ]);
-    } catch (error) {
-      console.error('Error signing out:', error);
-      throw error;
-    }
-  };
-
-  const getFreshToken = async () => {
-    if (!user) {
-      throw new Error('No authenticated user');
-    }
-    try {
-      return await user.getIdToken(true);
-    } catch (error) {
-      console.error('Error getting fresh token:', error);
-      throw new Error('Failed to get authentication token');
-    }
-  };
-
-  const completeRegistration = async (farmerData) => {
-    try {
-      // Store farmer data to mark that user now has an account
-      await AsyncStorage.setItem('farmerData', JSON.stringify(farmerData));
-      
-      // Update user data with farmer information
-      if (user) {
-        const updatedUser = { 
-          ...user, 
-          farmerProfile: farmerData 
-        };
-        setUser(updatedUser);
-        await AsyncStorage.setItem('userData', JSON.stringify(updatedUser));
-      }
-    } catch (error) {
-      console.error('Error completing registration:', error);
-      throw error;
-    }
-  };
-
-  const value = {
-    user,
-    isAuthenticated,
-    setIsAuthenticated,
-    loading,
-    login,
-    logout,
-    getFreshToken,
-    completeRegistration
+    await auth.signOut();
+    setUser(null);
+    setProfileExists(false);
+    setPhoneNumber('');
+    setLanguage('');
   };
 
   return (
-    <AuthContext.Provider value={value}>
+    <AuthContext.Provider
+      value={{
+        user,
+        profileExists,
+        setUser,
+        setProfileExists,
+        loading,
+        phoneNumber,
+        setPhoneNumber,
+        language,
+        setLanguage, // expose setter
+        login,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

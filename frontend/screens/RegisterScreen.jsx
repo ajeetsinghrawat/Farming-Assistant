@@ -17,8 +17,8 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Location from "expo-location";
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from "../AuthContext"
+import { auth } from '../firebase';
 import { soilTypes, waterSources, irrigationTypes, crops, fertilizers, pesticides } from "../soilTypes";
 
 const { width, height } = Dimensions.get("window");
@@ -38,9 +38,8 @@ const COLORS = {
 };
 
 const FarmerRegistration = ({ route, navigation }) => {
-  const { completeRegistration } = useAuth(); 
-  const { phone } = route.params || {};
-  
+  const { user,setUser, setProfileExists } = useAuth();
+  const { phoneNumber } = route.params;
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
@@ -49,7 +48,7 @@ const FarmerRegistration = ({ route, navigation }) => {
   const [farmerData, setFarmerData] = useState({
     name: "",
     email: "",
-    phone: phone || "",
+    phone: phoneNumber || "",
     age: "",
     language: "ml",
     experience: "",
@@ -175,93 +174,72 @@ const FarmerRegistration = ({ route, navigation }) => {
     });
   };
 
- // RegisterScreen.js - submitRegistration function
-const submitRegistration = async () => {
-  
-  try {
+  const submitRegistration = async () => {
     setLoading(true);
-    // Get the ID token for authentication
-    const idToken = await AsyncStorage.getItem('userIdToken');
-    if (!idToken) {
-      throw new Error('Authentication token not found. Please login again.');
-    }
-
-    // Submit farmer data
-    const farmerResponse = await fetch('https://krishi-sakhi-umuz.onrender.com/api/register/farmer', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${idToken}`,
-      },
-      body: JSON.stringify(farmerData),
-    });
-
-    if (!farmerResponse.ok) {
-      const errorData = await farmerResponse.json();
-      throw new Error(errorData.message || 'Failed to register farmer');
-    }
-
-    const farmerResult = await farmerResponse.json();
-
-    // Submit farm data
-    const farmPayload = {
-      ...farmData,
-      farmerId: farmerResult.id || farmerResult.farmerId
-    };
-
-    const farmResponse = await fetch('https://krishi-sakhi-umuz.onrender.com/api/register/farm', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${idToken}`,
-      },
-      body: JSON.stringify(farmPayload),
-    });
-
-    if (!farmResponse.ok) {
-      const errorData = await farmResponse.json();
-      throw new Error(errorData.message || 'Failed to register farm');
-    }
-
-    const farmResult = await farmResponse.json();
-
-    // Store complete farmer data
-    const completeFarmerData = {
-      ...farmerResult,
-      farm: farmResult
-    };
-
-    // Mark registration as complete using AuthContext
-    await completeRegistration(completeFarmerData);
-
-    // Show success message - AppNavigator will automatically redirect to MainTabs
-    Alert.alert(
-      "Registration Successful!",
-      "Your account has been created successfully.",
-      [
-        {
-          text: "Continue",
-          onPress: () => {
-            // Force reload to ensure AppNavigator picks up new account state
-            navigation.reset({
-              index: 0,
-              routes: [{ name: 'MainTabs' }],
-            });
+    try {
+      if (!user) throw new Error('User not authenticated. Please login again.');
+  
+      const idToken = await user.getIdToken(); // Get fresh Firebase ID token
+  
+      // Submit farmer data
+      const farmerResponse = await fetch('https://krishi-sakhi-umuz.onrender.com/api/register/farmer', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(farmerData),
+      });
+      console.log(farmerResponse)
+      if (!farmerResponse.ok) {
+        const errorData = await farmerResponse.json();
+        throw new Error(errorData.message || 'Failed to register farmer');
+      }
+  
+      const farmerResult = await farmerResponse.json();
+  
+      // Submit farm data
+      const farmPayload = { ...farmData, farmerId: farmerResult.id || farmerResult.farmerId };
+      const farmResponse = await fetch('https://krishi-sakhi-umuz.onrender.com/api/register/farm', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(farmPayload),
+      });
+  
+      if (!farmResponse.ok) {
+        const errorData = await farmResponse.json();
+        throw new Error(errorData.message || 'Failed to register farm');
+      }
+  
+      const farmResult = await farmResponse.json();
+      // Show success alert and redirect to main app on OK
+      Alert.alert(
+        "Registration Successful!",
+        "Your account has been created successfully.",
+        [
+          {
+            text: "OK",
+            onPress: () => {
+              setProfileExists(true);
+              setUser(auth.currentUser);
+            }
           }
-        }
-      ]
-    );
-
-  } catch (error) {
-    console.error('Registration error:', error);
-    Alert.alert(
-      "Registration Failed", 
-      error.message || "Something went wrong. Please try again."
-    );
-  } finally {
-    setLoading(false);
-  }
-};
+        ],
+        { cancelable: false }
+      );
+    } catch (error) {
+      console.error('Registration error:', error);
+      Alert.alert(
+        "Registration Failed",
+        error.message || "Something went wrong. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const nextStep = () => {
     if (currentStep === 1 && validateStep1()) {
@@ -291,6 +269,13 @@ const submitRegistration = async () => {
           error={errors.name}
         />
 
+        <InputField
+          label="Phone Number"
+          value={phoneNumber}
+          placeholder={phoneNumber}
+          editable={false}
+        />
+        
         <InputField
           label="Email Address (Optional)"
           value={farmerData.email}
@@ -518,7 +503,7 @@ const submitRegistration = async () => {
           <Text style={styles.reviewSectionTitle}>Personal Information</Text>
           <ReviewItem label="Name" value={farmerData.name} />
           <ReviewItem label="Email" value={farmerData.email} />
-          <ReviewItem label="Phone" value={phone} />
+          <ReviewItem label="Phone" value={phoneNumber} />
           <ReviewItem label="Age" value={farmerData.age} />
           <ReviewItem label="Experience" value={farmerData.experience ? `${farmerData.experience} years` : "Not specified"} />
           <ReviewItem label="Address" value={`${farmerData.village}, ${farmerData.district}, ${farmerData.state} - ${farmerData.pincode}`} />

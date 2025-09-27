@@ -16,7 +16,7 @@ import {
   ActivityIndicator,
   Linking,
 } from "react-native"
-
+import {useAuth} from "../AuthContext"
 const { width, height } = Dimensions.get("window")
 
 // Modern Agricultural Color Palette
@@ -74,6 +74,7 @@ function guessCategory(article) {
 }
 
 const DashboardScreen = () => {
+  const { user } = useAuth()
   const [refreshing, setRefreshing] = useState(false)
   const [selectedMarketIndex, setSelectedMarketIndex] = useState(0)
   const [newsItems, setNewsItems] = useState([])
@@ -111,7 +112,15 @@ const DashboardScreen = () => {
     setNewsLoading(true)
     setNewsError(null)
     try {
-      const res = await fetch("https://krishi-sakhi-umuz.onrender.com/api/services/news")
+      // Get Firebase ID token for authenticated requests
+      if (!user) throw new Error("User not authenticated")
+      const token = await user.getIdToken(true)
+      const res = await fetch("https://krishi-sakhi-umuz.onrender.com/api/services/news", {
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Content-Type": "application/json"
+        }
+      })
       if (!res.ok) throw new Error("Failed to fetch news")
       const data = await res.json()
       if (data && Array.isArray(data.articles)) {
