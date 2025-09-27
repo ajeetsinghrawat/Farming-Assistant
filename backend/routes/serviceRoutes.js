@@ -151,7 +151,7 @@ router.get("/news", verifyToken, async (req, res) => {
     // Pass language to NewsAPI (if supported)
     // NewsAPI supports 'language' param: https://newsapi.org/docs/endpoints/everything
     const newsApiUrl =
-      `https://newsapi.org/v2/everything?q=indian+agriculture+pm+kisan&language=${encodeURIComponent(language)}&apiKey=7ecd3f5530104f04b50aca7d85d447c2`;
+      `https://newsapi.org/v2/everything?q=indian+agriculture+farming&language=${encodeURIComponent(language)}&apiKey=7ecd3f5530104f04b50aca7d85d447c2`;
 
     const response = await fetch(newsApiUrl);
     if (!response.ok) {
