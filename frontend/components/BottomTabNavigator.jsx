@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import DashboardScreen from '../screens/DashboardScreen.jsx';
 import ActivityScreen from '../screens/ActivityScreen.jsx';
 import ChatScreen from '../screens/ChatScreen.jsx';
-import ProfileScreen from '../screens/ProfileScreen.jsx';
+import LearningScreen from '../screens/LearningScreen.jsx'; // New Learning screen
 import SettingsScreen from '../screens/SettingsScreen.jsx';
 
 const { width } = Dimensions.get('window');
@@ -168,14 +168,14 @@ const CustomTabBar = ({ state, descriptors, navigation }) => {
               }
             };
 
-            // Icon mapping
+            // Icon mapping - Updated for Learning instead of Profile
             let iconName;
             let label = route.name;
 
             if (route.name === 'Dashboard') iconName = isFocused ? 'home' : 'home-outline';
             else if (route.name === 'Activity') iconName = isFocused ? 'bar-chart' : 'bar-chart-outline';
             else if (route.name === 'Chat') iconName = isFocused ? 'chatbubbles' : 'chatbubbles-outline';
-            else if (route.name === 'Profile') iconName = isFocused ? 'person' : 'person-outline';
+            else if (route.name === 'Learning') iconName = isFocused ? 'book' : 'book-outline'; // New Learning icon
             else if (route.name === 'Settings') iconName = isFocused ? 'settings' : 'settings-outline';
 
             // Color choices
@@ -228,7 +228,7 @@ export default function BottomTabNavigator() {
       <Tab.Screen name="Dashboard" component={DashboardScreen} />
       <Tab.Screen name="Activity" component={ActivityScreen} />
       <Tab.Screen name="Chat" component={ChatScreen} />
-      <Tab.Screen name="Profile" component={ProfileScreen} />
+      <Tab.Screen name="Learning" component={LearningScreen} />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
   );

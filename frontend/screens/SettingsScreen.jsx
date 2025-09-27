@@ -13,7 +13,8 @@ import {
   Alert,
   Platform,
 } from "react-native"
-import { useAuth } from '../AuthContext' // <-- Import useAuth
+import { useAuth } from '../AuthContext'
+import { useNavigation } from '@react-navigation/native' // Add this import
 
 const { width, height } = Dimensions.get("window")
 
@@ -48,7 +49,8 @@ const SettingsScreen = () => {
   const [weatherAlerts, setWeatherAlerts] = useState(true)
   const [marketUpdates, setMarketUpdates] = useState(true)
 
-  const { logout } = useAuth() // <-- Get logout from useAuth
+  const { logout } = useAuth()
+  const navigation = useNavigation() // Add this
 
   const languages = [
     { code: "english", name: "English", native: "English" },
@@ -63,6 +65,7 @@ const SettingsScreen = () => {
   const animatedValues = useRef({
     header: new Animated.Value(0),
     profile: new Animated.Value(0),
+    account: new Animated.Value(0), // Add account section
     appearance: new Animated.Value(0),
     language: new Animated.Value(0),
     notifications: new Animated.Value(0),
@@ -79,6 +82,12 @@ const SettingsScreen = () => {
         useNativeDriver: true,
       }),
       Animated.spring(animatedValues.profile, {
+        toValue: 1,
+        tension: 50,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+      Animated.spring(animatedValues.account, { // Add account animation
         toValue: 1,
         tension: 50,
         friction: 8,
@@ -134,6 +143,13 @@ const SettingsScreen = () => {
       },
     ],
   })
+
+  // Add navigation handler for Profile
+  const handleNavigateToProfile = () => {
+    // Since Profile is no longer in the bottom tabs, we need to navigate to it directly
+    // You'll need to add ProfileScreen to a stack navigator or create a modal
+    navigation.navigate('Profile') // This assumes you've added Profile to your stack
+  }
 
   const handleDeleteChat = () => {
     Alert.alert(
@@ -209,7 +225,7 @@ const SettingsScreen = () => {
               <Text style={styles.headerSubtitle}>Manage your preferences</Text>
             </View>
           </View>
-          <TouchableOpacity style={styles.profileButton}>
+          <TouchableOpacity style={styles.profileButton} onPress={handleNavigateToProfile}>
             <Image 
               source={{ uri: "https://i.pravatar.cc/100?img=12" }}
               style={styles.profileImage}
@@ -231,11 +247,12 @@ const SettingsScreen = () => {
               <Text style={styles.profileEmail}>john.farmer@krishisakhi.com</Text>
               <Text style={styles.profileFarm}>Ghanji Hills Farm</Text>
             </View>
-            <TouchableOpacity style={styles.editProfileButton}>
-              <Text style={styles.editProfileText}>Edit</Text>
+            <TouchableOpacity style={styles.editProfileButton} onPress={handleNavigateToProfile}>
+              <Text style={styles.editProfileText}>View Profile</Text>
             </TouchableOpacity>
           </View>
         </Animated.View>
+
 
         {/* Appearance Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.appearance)]}>
@@ -440,7 +457,7 @@ const SettingsScreen = () => {
 
         {/* Account Actions */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.support)]}>
-          <Text style={styles.sectionTitle}>Account</Text>
+          <Text style={styles.sectionTitle}>Account Actions</Text>
           
           <TouchableOpacity 
             style={[styles.accountButton, styles.signOutButton]} 

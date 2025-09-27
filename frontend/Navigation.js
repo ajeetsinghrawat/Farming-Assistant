@@ -1,17 +1,17 @@
-// Navigation.js
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigationContainer } from '@react-navigation/native';
 import { useAuth } from './AuthContext';
 import PhoneSignInScreen from './screens/SignInScreen';
 import RegistrationScreen from './screens/RegisterScreen';
+import ProfileScreen from './screens/ProfileScreen'; // Add this import
 import MainTabs from './components/BottomTabNavigator';
 import { View, ActivityIndicator } from 'react-native';
 
 const Stack = createNativeStackNavigator();
 
 export default function AppNavigation() {
-  const { user, profileExists, loading, phoneNumber } = useAuth(); // get phoneNumber from AuthContext
+  const { user, profileExists, loading, phoneNumber } = useAuth();
 
   if (loading) {
     return (
@@ -34,13 +34,16 @@ export default function AppNavigation() {
           <Stack.Screen
             name="Registration"
             component={RegistrationScreen}
-            initialParams={{ phoneNumber }} // pass phone number to registration screen
+            initialParams={{ phoneNumber }}
           />
         )}
 
         {/* User logged in and profile exists */}
         {user && profileExists && (
-          <Stack.Screen name="MainTabs" component={MainTabs} />
+          <>
+            <Stack.Screen name="MainTabs" component={MainTabs} />
+            <Stack.Screen name="Profile" component={ProfileScreen} />
+          </>
         )}
       </Stack.Navigator>
     </NavigationContainer>
