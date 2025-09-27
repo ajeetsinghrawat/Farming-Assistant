@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from "react"
+import { useRef, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -14,11 +14,15 @@ import {
   Alert,
   Platform,
   KeyboardAvoidingView,
-} from "react-native"
-import * as ImagePicker from 'expo-image-picker'
-import { Audio } from 'expo-av'
+  ActivityIndicator,
+} from "react-native";
+import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../AuthContext';
 
-const { width, height } = Dimensions.get("window")
+const { width, height } = Dimensions.get("window");
+
+const API_BASE_URL = 'https://krishi-sakhi-umuz.onrender.com/api';
 
 // Using the same color palette from dashboard
 const COLORS = {
@@ -35,32 +39,43 @@ const COLORS = {
   lavender: "#C084FC",
   bgGradientStart: "#FAFAFA",
   bgGradientEnd: "#F3F4F6",
-}
+};
 
 const ChatbotScreen = () => {
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
-      sender: "bot",
-      timestamp: new Date(),
-      type: "text"
-    }
-  ])
-  const [inputText, setInputText] = useState("")
-  const [isRecording, setIsRecording] = useState(false)
-  const [isTyping, setIsTyping] = useState(false)
-  const [modalVisible, setModalVisible] = useState(false)
-  const [selectedImage, setSelectedImage] = useState(null)
-  
-  const scrollViewRef = useRef()
+  const [messages, setMessages] = useState([]);
+  const [inputText, setInputText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(null);
+
+  // Get authentication context
+  const { user } = useAuth();
+
+  const scrollViewRef = useRef();
   const animatedValues = useRef({
     header: new Animated.Value(0),
     chatContainer: new Animated.Value(0),
     inputContainer: new Animated.Value(0),
-  }).current
+  }).current;
 
   useEffect(() => {
+    // For development: Add a welcome message since we're bypassing auth
+    if (messages.length === 0) {
+      setMessages([{
+        id: 1,
+        text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
+        sender: "bot",
+        timestamp: new Date(),
+        type: "text"
+      }]);
+    }
+
+    // Load chat history if user exists
+    if (user) {
+      loadChatHistory();
+    }
+
     // Entrance animations
     Animated.parallel([
       Animated.timing(animatedValues.header, {
@@ -82,41 +97,163 @@ const ChatbotScreen = () => {
         friction: 8,
         useNativeDriver: true,
       }),
-    ]).start()
-  }, [])
+    ]).start();
+  }, [user]);
 
   useEffect(() => {
-    scrollToBottom()
-  }, [messages])
+    scrollToBottom();
+  }, [messages]);
+
+  // Function to get Firebase auth token
+  const getAuthToken = async () => {
+    if (user) {
+      try {
+        // Get the actual Firebase ID token
+        const token = await user.getIdToken();
+        return token;
+      } catch (error) {
+        console.error('Error getting auth token:', error);
+        return null;
+      }
+    }
+    // For development mode without auth, return a dummy token or null
+    return null;
+  };
+
+  const loadChatHistory = async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) {
+        console.log('No auth token available');
+        return;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/chat/history`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success && data.messages) {
+          setMessages(data.messages.map((msg, index) => ({
+            id: index + 1,
+            text: msg.content,
+            sender: msg.role === 'user' ? 'user' : 'bot',
+            timestamp: new Date(msg.timestamp),
+            type: msg.imageUrl ? 'image' : 'text',
+            image: msg.imageUrl,
+            advisory: msg.advisory,
+            activityCreated: msg.activityCreated,
+          })));
+        }
+      } else {
+        console.log('Failed to load chat history:', response.status);
+      }
+    } catch (error) {
+      console.log('Error loading chat history:', error);
+    }
+  };
 
   const scrollToBottom = () => {
     if (scrollViewRef.current) {
-      scrollViewRef.current.scrollToEnd({ animated: true })
+      scrollViewRef.current.scrollToEnd({ animated: true });
     }
-  }
+  };
 
-  const handleSendMessage = () => {
-    if (inputText.trim() === "") return
+  const handleSendMessage = async () => {
+    if (!inputText.trim() && !selectedImage) return;
 
-    const newMessage = {
+    const userMessage = {
       id: Date.now(),
-      text: inputText,
+      text: inputText.trim(),
       sender: "user",
       timestamp: new Date(),
-      type: "text"
+      type: selectedImage ? "image" : "text",
+      image: selectedImage,
+    };
+
+    // Add user message to UI immediately
+    setMessages(prev => [...prev, userMessage]);
+    const messageText = inputText.trim();
+    setInputText("");
+    const imageToSend = selectedImage;
+    setSelectedImage(null);
+    setLoading(true);
+    setIsTyping(true);
+
+    try {
+      const token = await getAuthToken();
+      
+      // For development mode: simulate bot response if no token
+      if (!token) {
+        await simulateBotResponse(messageText);
+        return;
+      }
+
+      const formData = new FormData();
+
+      if (messageText) {
+        formData.append('message', messageText);
+      }
+
+      if (imageToSend) {
+        formData.append('image', {
+          uri: imageToSend,
+          type: 'image/jpeg',
+          name: 'image.jpg',
+        });
+      }
+
+      const response = await fetch(`${API_BASE_URL}/chat`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        let cleanMessage = data.reply;
+        if (typeof cleanMessage === 'string') {
+          cleanMessage = cleanMessage
+            .replace(/^```json\s*/, '')
+            .replace(/\s*```$/, '')
+            .trim();
+        }
+
+        const botMessage = {
+          id: Date.now() + 1,
+          text: cleanMessage,
+          sender: "bot",
+          timestamp: new Date(data.timestamp),
+          type: "text",
+          advisory: data.advisory,
+          activityCreated: data.activityCreated,
+        };
+
+        setMessages(prev => [...prev, botMessage]);
+      } else {
+        throw new Error(data.error || 'Failed to send message');
+      }
+    } catch (error) {
+      console.error('Error sending message:', error);
+      Alert.alert('Error', 'Failed to send message. Please try again.');
+      setMessages(prev => prev.slice(0, -1));
+    } finally {
+      setLoading(false);
+      setIsTyping(false);
     }
+  };
 
-    setMessages(prev => [...prev, newMessage])
-    setInputText("")
-    
-    // Simulate bot response
-    simulateBotResponse(inputText)
-  }
-
+  // Fallback function for development mode
   const simulateBotResponse = async (userMessage) => {
-    setIsTyping(true)
-    
-    await new Promise(resolve => setTimeout(resolve, 1500))
+    await new Promise(resolve => setTimeout(resolve, 1500));
     
     const responses = {
       greeting: "Namaste! It's a beautiful day for farming! What would you like to know? 🌱",
@@ -124,19 +261,19 @@ const ChatbotScreen = () => {
       pest: "For pest control, I recommend neem oil spray. Mix 5ml neem oil with 1 liter water and spray every 7 days. 🐛",
       fertilizer: "Based on your soil test, use NPK 10:26:26 fertilizer at 100kg per acre for better yield. 🌿",
       default: "I understand you're asking about farming techniques. Could you provide more details so I can give precise advice? 📝"
-    }
+    };
 
-    const message = userMessage.toLowerCase()
-    let response = responses.default
+    const message = userMessage.toLowerCase();
+    let response = responses.default;
 
     if (message.includes('hello') || message.includes('hi') || message.includes('namaste')) {
-      response = responses.greeting
+      response = responses.greeting;
     } else if (message.includes('weather') || message.includes('rain')) {
-      response = responses.weather
+      response = responses.weather;
     } else if (message.includes('pest') || message.includes('insect')) {
-      response = responses.pest
+      response = responses.pest;
     } else if (message.includes('fertilizer') || message.includes('nutrient')) {
-      response = responses.fertilizer
+      response = responses.fertilizer;
     }
 
     const botMessage = {
@@ -145,111 +282,109 @@ const ChatbotScreen = () => {
       sender: "bot",
       timestamp: new Date(),
       type: "text"
-    }
+    };
 
-    setMessages(prev => [...prev, botMessage])
-    setIsTyping(false)
-  }
+    setMessages(prev => [...prev, botMessage]);
+    setLoading(false);
+    setIsTyping(false);
+  };
 
   const pickImage = async (source) => {
-    let result
     try {
+      let result;
+
       if (source === 'camera') {
-        const permissionResult = await ImagePicker.requestCameraPermissionsAsync()
-        if (!permissionResult.granted) {
-          Alert.alert("Permission required", "Camera permission is needed to take photos")
-          return
+        const { status } = await ImagePicker.requestCameraPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert("Permission required", "Camera permission is needed to take photos");
+          return;
         }
         result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
           allowsEditing: true,
           aspect: [4, 3],
           quality: 0.8,
-        })
+        });
       } else {
-        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
-        if (!permissionResult.granted) {
-          Alert.alert("Permission required", "Gallery permission is needed to select images")
-          return
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert("Permission required", "Gallery permission is needed to select images");
+          return;
         }
         result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
           allowsEditing: true,
           aspect: [4, 3],
           quality: 0.8,
-        })
+        });
       }
 
-      if (!result.canceled) {
-        const imageUri = result.assets[0].uri
-        setSelectedImage(imageUri)
-        
-        const imageMessage = {
-          id: Date.now(),
-          image: imageUri,
-          sender: "user",
-          timestamp: new Date(),
-          type: "image",
-          text: "I'm sharing an image for analysis"
-        }
-
-        setMessages(prev => [...prev, imageMessage])
-        analyzeImage(imageUri)
+      if (!result.cancelled && result.assets && result.assets[0]) {
+        setSelectedImage(result.assets[0].uri);
       }
     } catch (error) {
-      Alert.alert("Error", "Failed to select image")
+      console.error('Error picking image:', error);
+      Alert.alert("Error", "Failed to select image");
     }
-  }
+  };
 
-  const analyzeImage = async (imageUri) => {
-    setIsTyping(true)
-    
-    await new Promise(resolve => setTimeout(resolve, 2000))
-    
-    const analysisMessage = {
-      id: Date.now() + 1,
-      text: "🔍 Analyzing your image... I can see this looks like a healthy crop! The leaves show good color. However, I notice some signs that might need attention. Could you tell me more about what you're observing?",
-      sender: "bot",
-      timestamp: new Date(),
-      type: "text"
-    }
+  const clearChat = async () => {
+    Alert.alert(
+      'Clear Chat',
+      'Are you sure you want to clear all chat history?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const token = await getAuthToken();
+              
+              if (!token) {
+                // For development mode: just clear local messages
+                setMessages([{
+                  id: 1,
+                  text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
+                  sender: "bot",
+                  timestamp: new Date(),
+                  type: "text"
+                }]);
+                return;
+              }
 
-    setMessages(prev => [...prev, analysisMessage])
-    setIsTyping(false)
-  }
+              const response = await fetch(`${API_BASE_URL}/chat/history`, {
+                method: 'DELETE',
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                  'Content-Type': 'application/json',
+                },
+              });
 
-  const startRecording = async () => {
-    try {
-      const permission = await Audio.requestPermissionsAsync()
-      if (permission.status !== 'granted') return
-
-      setIsRecording(true)
-      
-      // Simulate recording process
-      setTimeout(() => {
-        stopRecording()
-      }, 3000)
-    } catch (error) {
-      Alert.alert("Error", "Failed to start recording")
-    }
-  }
-
-  const stopRecording = async () => {
-    setIsRecording(false)
-    
-    const voiceMessage = {
-      id: Date.now(),
-      text: "[Voice message transcribed] I need help with my wheat crop showing yellow spots on leaves",
-      sender: "user",
-      timestamp: new Date(),
-      type: "voice"
-    }
-
-    setMessages(prev => [...prev, voiceMessage])
-    simulateBotResponse("yellow spots wheat leaves")
-  }
+              if (response.ok) {
+                setMessages([{
+                  id: 1,
+                  text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
+                  sender: "bot",
+                  timestamp: new Date(),
+                  type: "text"
+                }]);
+              } else {
+                Alert.alert('Error', 'Failed to clear chat');
+              }
+            } catch (error) {
+              console.error('Error clearing chat:', error);
+              Alert.alert('Error', 'Failed to clear chat');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const formatTime = (date) => {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  }
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
 
   const getAnimatedStyle = (anim) => ({
     opacity: anim,
@@ -261,7 +396,7 @@ const ChatbotScreen = () => {
         }),
       },
     ],
-  })
+  });
 
   return (
     <View style={styles.container}>
@@ -279,8 +414,8 @@ const ChatbotScreen = () => {
               <Text style={styles.headerSubtitle}>Your Farming Assistant</Text>
             </View>
           </View>
-          <TouchableOpacity style={styles.helpButton}>
-            <Text style={styles.helpIcon}>❓</Text>
+          <TouchableOpacity style={styles.helpButton} onPress={clearChat}>
+            <Text style={styles.helpIcon}>🗑</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -296,6 +431,12 @@ const ChatbotScreen = () => {
             style={styles.messagesContainer}
             showsVerticalScrollIndicator={false}
           >
+            {messages.length === 0 && (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>No messages yet. Start chatting!</Text>
+                <Text style={styles.emptySubtext}>Ask about crops, weather, pests, or upload images for analysis 📸</Text>
+              </View>
+            )}
             {messages.map((message) => (
               <View
                 key={message.id}
@@ -318,19 +459,24 @@ const ChatbotScreen = () => {
                     <Image source={{ uri: message.image }} style={styles.messageImage} />
                   )}
                   
-                  {message.type === "voice" && (
-                    <View style={styles.voiceMessage}>
-                      <Text style={styles.voiceIcon}>🎤</Text>
-                      <Text style={styles.voiceText}>Voice Message</Text>
-                    </View>
-                  )}
-                  
                   <Text style={[
                     styles.messageText,
                     message.sender === "user" ? styles.userText : styles.botText
                   ]}>
                     {message.text}
                   </Text>
+
+                  {message.advisory && message.advisory.trim() && message.advisory !== 'null' && (
+                    <View style={styles.advisoryContainer}>
+                      <Text style={styles.advisoryText}>💡 {message.advisory}</Text>
+                    </View>
+                  )}
+
+                  {message.activityCreated && (
+                    <View style={styles.activityContainer}>
+                      <Text style={styles.activityText}>✅ Activity logged</Text>
+                    </View>
+                  )}
                   
                   <Text style={styles.timestamp}>
                     {formatTime(message.timestamp)}
@@ -365,6 +511,27 @@ const ChatbotScreen = () => {
           </ScrollView>
         </Animated.View>
 
+        {/* Loading Indicator */}
+        {loading && (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="small" color={COLORS.leafGreen} />
+            <Text style={styles.loadingText}>Sending...</Text>
+          </View>
+        )}
+
+        {/* Selected Image Preview */}
+        {selectedImage && (
+          <View style={styles.imagePreviewContainer}>
+            <Image source={{ uri: selectedImage }} style={styles.imagePreview} resizeMode="cover" />
+            <TouchableOpacity
+              onPress={() => setSelectedImage(null)}
+              style={styles.removeImageButton}
+            >
+              <Ionicons name="close-circle" size={24} color={COLORS.coral} />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Input Area */}
         <Animated.View style={[styles.inputContainer, getAnimatedStyle(animatedValues.inputContainer)]}>
           <TouchableOpacity 
@@ -384,25 +551,12 @@ const ChatbotScreen = () => {
           />
           
           <TouchableOpacity 
-            style={styles.micButton}
-            onPress={isRecording ? stopRecording : startRecording}
-          >
-            <Text style={[
-              styles.micIcon,
-              isRecording && styles.recordingIcon
-            ]}>
-              {isRecording ? '⏹' : '🎤'}
-            </Text>
-            {isRecording && <View style={styles.recordingPulse} />}
-          </TouchableOpacity>
-          
-          <TouchableOpacity 
             style={[
               styles.sendButton,
-              !inputText.trim() && styles.sendButtonDisabled
+              (!inputText.trim() && !selectedImage) && styles.sendButtonDisabled
             ]}
             onPress={handleSendMessage}
-            disabled={!inputText.trim()}
+            disabled={(!inputText.trim() && !selectedImage) || loading}
           >
             <Text style={styles.sendIcon}>➤</Text>
           </TouchableOpacity>
@@ -425,8 +579,8 @@ const ChatbotScreen = () => {
               <TouchableOpacity 
                 style={styles.modalOption}
                 onPress={() => {
-                  setModalVisible(false)
-                  pickImage('camera')
+                  setModalVisible(false);
+                  pickImage('camera');
                 }}
               >
                 <View style={[styles.optionIcon, { backgroundColor: COLORS.skyBlue + '15' }]}>
@@ -438,8 +592,8 @@ const ChatbotScreen = () => {
               <TouchableOpacity 
                 style={styles.modalOption}
                 onPress={() => {
-                  setModalVisible(false)
-                  pickImage('gallery')
+                  setModalVisible(false);
+                  pickImage('gallery');
                 }}
               >
                 <View style={[styles.optionIcon, { backgroundColor: COLORS.leafGreen + '15' }]}>
@@ -459,8 +613,8 @@ const ChatbotScreen = () => {
         </View>
       </Modal>
     </View>
-  )
-}
+  );
+};
 
 const styles = StyleSheet.create({
   container: {
@@ -608,23 +762,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 8,
   },
-  voiceMessage: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-    padding: 8,
-    backgroundColor: COLORS.cloud,
-    borderRadius: 8,
-  },
-  voiceIcon: {
-    fontSize: 16,
-    marginRight: 6,
-  },
-  voiceText: {
-    fontSize: 12,
-    color: COLORS.slate,
-    fontWeight: "500",
-  },
 
   // Typing Indicator
   typingIndicator: {
@@ -646,6 +783,93 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.slate,
     marginHorizontal: 1,
     opacity: 0.6,
+  },
+
+  // Advisory and Activity Containers
+  advisoryContainer: {
+    marginTop: 8,
+    padding: 8,
+    backgroundColor: COLORS.mintFresh + "30",
+    borderRadius: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.leafGreen,
+  },
+  advisoryText: {
+    fontSize: 12,
+    color: COLORS.deepForest,
+    fontWeight: "500",
+  },
+  activityContainer: {
+    marginTop: 8,
+    padding: 8,
+    backgroundColor: COLORS.skyBlue + "30",
+    borderRadius: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.skyBlue,
+  },
+  activityText: {
+    fontSize: 12,
+    color: COLORS.deepForest,
+    fontWeight: "500",
+  },
+
+  // Loading Container
+  loadingContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    backgroundColor: COLORS.cloud,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    borderRadius: 10,
+  },
+  loadingText: {
+    marginLeft: 8,
+    fontSize: 12,
+    color: COLORS.slate,
+  },
+
+  // Image Preview
+  imagePreviewContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: COLORS.cloud,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    borderRadius: 10,
+  },
+  imagePreview: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    marginRight: 10,
+  },
+  removeImageButton: {
+    marginLeft: "auto",
+  },
+
+  // Empty State
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 60,
+  },
+  emptyText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: COLORS.slate,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  emptySubtext: {
+    fontSize: 13,
+    color: COLORS.slate,
+    textAlign: "center",
+    paddingHorizontal: 40,
   },
 
   // Input Container
@@ -674,26 +898,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     fontSize: 14,
     color: COLORS.charcoal,
-  },
-  micButton: {
-    padding: 10,
-    marginHorizontal: 8,
-    position: "relative",
-  },
-  micIcon: {
-    fontSize: 22,
-  },
-  recordingIcon: {
-    color: COLORS.coral,
-  },
-  recordingPulse: {
-    position: "absolute",
-    top: 5,
-    right: 5,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.coral,
   },
   sendButton: {
     width: 40,
@@ -775,6 +979,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.coral,
   },
-})
+});
 
-export default ChatbotScreen
+export default ChatbotScreen;
