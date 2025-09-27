@@ -12,8 +12,8 @@ const verifyToken = async (req, res, next) => {
     // Verify the token with Firebase Admin SDK
     const decodedToken = await admin.auth().verifyIdToken(idToken);
     req.firebaseUid = decodedToken.uid;
-    // req.fireba/seUid = "abcd";
     req.firebaseUser = decodedToken;
+    // req.firebaseUid = "abcd";
     next();
   } catch (error) {
     return res.status(401).json({ error: 'Invalid or expired token' });

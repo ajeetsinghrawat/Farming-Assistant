@@ -1,5 +1,6 @@
 import express from "express";
 import { Activity } from "../models/activityModel.js";
+import { Farm } from "../models/farmModel.js";
 import verifyToken from "../middleware/auth.js";
 
 const router = express.Router();
@@ -23,12 +24,11 @@ router.post("/", verifyToken, async (req, res) => {
 
 /**
  * Get all activities for a farmer
- * GET /activity/farmer/:firebaseUid
  * Requires authentication, but allows fetching by any firebaseUid
  */
-router.get("/farmer/:firebaseUid", verifyToken, async (req, res) => {
+router.get("/farmer", verifyToken, async (req, res) => {
   try {
-    const { firebaseUid } = req.params;
+    const { firebaseUid } = req.firebaseUid;
     const activities = await Activity.getByFarmer(firebaseUid);
     res.json(activities);
   } catch (err) {
@@ -41,11 +41,26 @@ router.get("/farmer/:firebaseUid", verifyToken, async (req, res) => {
  * GET /activity/farm/:farmId
  * Requires authentication
  */
-router.get("/farm/:farmId", verifyToken, async (req, res) => {
+router.get("/farm", verifyToken, async (req, res) => {
   try {
-    const { farmId } = req.params;
-    const activities = await Activity.getByFarmId(farmId);
-    res.json(activities);
+    const firebaseUid = req.firebaseUid;
+    // Get all farms for this user
+    const farms = await Farm.getByFarmer(firebaseUid);
+    if (!farms || farms.length === 0) {
+      return res.status(404).json({ error: "No farms found for this user" });
+    }
+    // Collect all activities for all farms
+    const allActivities = [];
+    for (const farm of farms) {
+      const activities = await Activity.getByFarmId(farm.id);
+      if (activities && activities.length > 0) {
+        allActivities.push(...activities);
+      }
+    }
+    if (allActivities.length === 0) {
+      return res.status(404).json({ error: "No activities found for any farm" });
+    }
+    res.json(allActivities);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
