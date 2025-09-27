@@ -15,6 +15,8 @@ import {
   ImageBackground,
   ActivityIndicator,
   Linking,
+  Modal,
+  Pressable,
 } from "react-native"
 import {useAuth} from "../AuthContext"
 const { width, height } = Dimensions.get("window")
@@ -73,6 +75,20 @@ function guessCategory(article) {
   return "General"
 }
 
+// Language options for dropdown
+const LANGUAGE_OPTIONS = [
+  { label: "English", value: "en" },
+  { label: "Hindi", value: "hi" },
+  { label: "Marathi", value: "mr" },
+  { label: "Gujarati", value: "gu" },
+  { label: "Bengali", value: "bn" },
+  { label: "Telugu", value: "te" },
+  { label: "Tamil", value: "ta" },
+  { label: "Kannada", value: "kn" },
+  { label: "Punjabi", value: "pa" },
+  { label: "Urdu", value: "ur" },
+]
+
 const DashboardScreen = () => {
   const { user } = useAuth()
   const [refreshing, setRefreshing] = useState(false)
@@ -80,6 +96,13 @@ const DashboardScreen = () => {
   const [newsItems, setNewsItems] = useState([])
   const [newsLoading, setNewsLoading] = useState(true)
   const [newsError, setNewsError] = useState(null)
+  const [newsLanguage, setNewsLanguage] = useState("en")
+  const [langModalVisible, setLangModalVisible] = useState(false)
+
+  // Weather state
+  const [weather, setWeather] = useState(null)
+  const [weatherLoading, setWeatherLoading] = useState(true)
+  const [weatherError, setWeatherError] = useState(null)
 
   const commodities = [
     { name: "Premium Rice", icon: "🌾", price: "$4.2", unit: "per kg", change: 2.5, trend: [4.0, 4.1, 4.0, 4.2], volume: "2.3k tons" },
@@ -108,14 +131,16 @@ const DashboardScreen = () => {
   }).current
 
   // Fetch news from /api/services/news
-  const fetchNews = async () => {
+  const fetchNews = async (lang = newsLanguage) => {
     setNewsLoading(true)
     setNewsError(null)
     try {
       // Get Firebase ID token for authenticated requests
       if (!user) throw new Error("User not authenticated")
       const token = await user.getIdToken(true)
-      const res = await fetch("https://krishi-sakhi-umuz.onrender.com/api/services/news", {
+      // Add language param to API
+      const url = `https://krishi-sakhi-umuz.onrender.com/api/services/news?language=${lang}`
+      const res = await fetch(url, {
         headers: {
           "Authorization": "Bearer " + token,
           "Content-Type": "application/json"
@@ -135,8 +160,34 @@ const DashboardScreen = () => {
     setNewsLoading(false)
   }
 
+  // Fetch weather from /api/services/weather
+  const fetchWeather = async () => {
+    setWeatherLoading(true)
+    setWeatherError(null)
+    try {
+      if (!user) throw new Error("User not authenticated")
+      const token = await user.getIdToken(true)
+      const url = `https://krishi-sakhi-umuz.onrender.com/api/services/weather`
+      const res = await fetch(url, {
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Content-Type": "application/json"
+        }
+      })
+      console.log("vjhvhj",res)
+      if (!res.ok) throw new Error("Failed to fetch weather")
+        const data = await res.json()
+      setWeather(data)
+    } catch (err) {
+      setWeatherError("Could not load weather.")
+      setWeather(null)
+    }
+    setWeatherLoading(false)
+  }
+
   useEffect(() => {
-    fetchNews()
+    fetchNews(newsLanguage)
+    fetchWeather()
     // Staggered entrance animations
     Animated.parallel([
       Animated.timing(animatedValues.header, {
@@ -205,12 +256,14 @@ const DashboardScreen = () => {
         useNativeDriver: true,
       })
     ).start()
-  }, [])
+    // eslint-disable-next-line
+  }, [newsLanguage])
 
   const onRefresh = () => {
     setRefreshing(true)
     Promise.all([
-      fetchNews(),
+      fetchNews(newsLanguage),
+      fetchWeather(),
       new Promise(resolve => setTimeout(resolve, 1000)), // ensure at least 1s refresh
     ]).then(() => setRefreshing(false))
   }
@@ -233,9 +286,6 @@ const DashboardScreen = () => {
     ],
   })
 
-  // Weather background image URL (you can change this to any suitable image)
-  // const weatherBgImage = "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80"
-
   // News category color mapping
   const getCategoryColor = (category) => {
     if (category === "Technology") return { bg: COLORS.lavender + "15", color: COLORS.lavender }
@@ -253,6 +303,12 @@ const DashboardScreen = () => {
     const words = content.split(/\s+/).length
     const min = Math.max(1, Math.round(words / 200))
     return `${min} min read`
+  }
+
+  // Helper: get language label from value
+  const getLanguageLabel = (val) => {
+    const found = LANGUAGE_OPTIONS.find(l => l.value === val)
+    return found ? found.label : val
   }
 
   return (
@@ -315,52 +371,97 @@ const DashboardScreen = () => {
           >
             <View style={styles.weatherOverlay} />
             <View style={{ zIndex: 2 }}>
-              <View style={styles.weatherHeader}>
-                <View style={styles.weatherLocation}>
-                  <Text style={styles.locationIcon}>📍</Text>
-                  <Text style={styles.locationText}>Ghanji Hills Farm</Text>
+              {weatherLoading ? (
+                <View style={{ alignItems: "center", justifyContent: "center", height: 120 }}>
+                  <ActivityIndicator size="large" color={COLORS.leafGreen} />
                 </View>
-               
-              </View>
-              
-              <View style={styles.weatherMain}>
-                <View style={styles.weatherLeft}>
-                  <View style={styles.temperatureContainer}>
-                    <Text style={styles.temperature}>24°</Text>
-                    <Text style={styles.temperatureUnit}>C</Text>
-                  </View>
-                  <Text style={styles.weatherCondition}>Partly Cloudy</Text>
-                  <Text style={styles.weatherFeelsLike}>Feels like 22°</Text>
+              ) : weatherError ? (
+                <View style={{ alignItems: "center", justifyContent: "center", height: 120 }}>
+                  <Text style={{ color: COLORS.coral }}>{weatherError}</Text>
                 </View>
-                
-                <View style={styles.weatherRight}>
-                  <Text style={styles.weatherEmoji}>⛅</Text>
-                  <View style={styles.weatherStats}>
-                    <View style={styles.weatherStat}>
-                      <Text style={styles.weatherStatIcon}>💧</Text>
-                      <Text style={styles.weatherStatValue}>68%</Text>
-                    </View>
-                    <View style={styles.weatherStat}>
-                      <Text style={styles.weatherStatIcon}>💨</Text>
-                      <Text style={styles.weatherStatValue}>12km/h</Text>
-                    </View>
-                    <View style={styles.weatherStat}>
-                      <Text style={styles.weatherStatIcon}>☀</Text>
-                      <Text style={styles.weatherStatValue}>UV 5</Text>
+              ) : weather ? (
+                <>
+                  <View style={styles.weatherHeader}>
+                    <View style={styles.weatherLocation}>
+                      <Text style={styles.locationIcon}>📍</Text>
+                      <Text style={styles.locationText}>
+                        {weather.location?.name || "Unknown Location"}
+                      </Text>
                     </View>
                   </View>
-                </View>
-              </View>
-
-              <View style={styles.weatherForecast}>
-                {["Mon", "Tue", "Wed", "Thu", "Fri"].map((day, index) => (
-                  <View key={day} style={styles.forecastDay}>
-                    <Text style={styles.forecastDayText}>{day}</Text>
-                    <Text style={styles.forecastIcon}>{index % 2 === 0 ? "☀" : "⛅"}</Text>
-                    <Text style={styles.forecastTemp}>{22 + index}°</Text>
+                  <View style={styles.weatherMain}>
+                    <View style={styles.weatherLeft}>
+                      <View style={styles.temperatureContainer}>
+                        <Text style={styles.temperature}>
+                          {typeof weather.current?.temperature === "number"
+                            ? Math.round(weather.current.temperature)
+                            : "--"}°
+                        </Text>
+                        <Text style={styles.temperatureUnit}>
+                          {weather.current?.unit || "C"}
+                        </Text>
+                      </View>
+                      <Text style={styles.weatherCondition}>
+                        {weather.current?.condition || "N/A"}
+                      </Text>
+                      <Text style={styles.weatherFeelsLike}>
+                        Feels like{" "}
+                        {typeof weather.current?.feels_like === "number"
+                          ? Math.round(weather.current.feels_like)
+                          : "--"}°
+                      </Text>
+                    </View>
+                    <View style={styles.weatherRight}>
+                      <Text style={styles.weatherEmoji}>
+                        {weather.current?.icon_emoji || "⛅"}
+                      </Text>
+                      <View style={styles.weatherStats}>
+                        <View style={styles.weatherStat}>
+                          <Text style={styles.weatherStatIcon}>💧</Text>
+                          <Text style={styles.weatherStatValue}>
+                            {typeof weather.current?.humidity === "number"
+                              ? `${weather.current.humidity}%`
+                              : "--"}
+                          </Text>
+                        </View>
+                        <View style={styles.weatherStat}>
+                          <Text style={styles.weatherStatIcon}>💨</Text>
+                          <Text style={styles.weatherStatValue}>
+                            {typeof weather.current?.wind_speed === "number"
+                              ? `${weather.current.wind_speed}${weather.current?.wind_unit || "km/h"}`
+                              : "--"}
+                          </Text>
+                        </View>
+                        <View style={styles.weatherStat}>
+                          <Text style={styles.weatherStatIcon}>☀</Text>
+                          <Text style={styles.weatherStatValue}>
+                            {typeof weather.current?.uv_index === "number"
+                              ? `UV ${weather.current.uv_index}`
+                              : "--"}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
                   </View>
-                ))}
-              </View>
+                  <View style={styles.weatherForecast}>
+                    {(weather.forecast?.slice?.(0, 5) || []).map((day, index) => (
+                      <View key={day.date || index} style={styles.forecastDay}>
+                        <Text style={styles.forecastDayText}>
+                          {day.day || "Day"}
+                        </Text>
+                        <Text style={styles.forecastIcon}>
+                          {day.icon_emoji || (index % 2 === 0 ? "☀" : "⛅")}
+                        </Text>
+                        <Text style={styles.forecastTemp}>
+                          {typeof day.temp_max === "number"
+                            ? `${Math.round(day.temp_max)}°`
+                            : "--"}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              ) : null}
             </View>
           </ImageBackground>
         </Animated.View>
@@ -458,10 +559,98 @@ const DashboardScreen = () => {
               <Text style={styles.sectionTitle}>Agricultural Insights</Text>
               <Text style={styles.sectionSubtitle}>Stay updated with latest trends</Text>
             </View>
-            <TouchableOpacity style={styles.filterButton}>
-              <Text style={styles.filterIcon}>⚙</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              {/* Language Dropdown Button */}
+              <TouchableOpacity
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: COLORS.cloud,
+                  borderRadius: 18,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  marginRight: 8,
+                  borderWidth: 1,
+                  borderColor: COLORS.bgGradientEnd,
+                }}
+                onPress={() => setLangModalVisible(true)}
+                activeOpacity={0.7}
+              >
+                <Text style={{ color: COLORS.slate, fontWeight: "600", marginRight: 4 }}>
+                  {getLanguageLabel(newsLanguage)}
+                </Text>
+                <Text style={{ color: COLORS.slate, fontSize: 14 }}>▼</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.filterButton}>
+                <Text style={styles.filterIcon}>⚙</Text>
+              </TouchableOpacity>
+            </View>
           </View>
+
+          {/* Language Modal */}
+          <Modal
+            visible={langModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setLangModalVisible(false)}
+          >
+            <Pressable
+              style={{
+                flex: 1,
+                backgroundColor: "rgba(0,0,0,0.2)",
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+              onPress={() => setLangModalVisible(false)}
+            >
+              <View
+                style={{
+                  backgroundColor: COLORS.white,
+                  borderRadius: 16,
+                  padding: 18,
+                  minWidth: 220,
+                  elevation: 8,
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 8,
+                }}
+              >
+                <Text style={{ fontWeight: "700", fontSize: 16, marginBottom: 10, color: COLORS.charcoal }}>
+                  Select Language
+                </Text>
+                {LANGUAGE_OPTIONS.map(opt => (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={{
+                      paddingVertical: 8,
+                      paddingHorizontal: 6,
+                      borderRadius: 8,
+                      backgroundColor: newsLanguage === opt.value ? COLORS.leafGreen + "22" : "transparent",
+                      marginBottom: 2,
+                      flexDirection: "row",
+                      alignItems: "center",
+                    }}
+                    onPress={() => {
+                      setNewsLanguage(opt.value)
+                      setLangModalVisible(false)
+                    }}
+                  >
+                    <Text style={{
+                      color: newsLanguage === opt.value ? COLORS.leafGreen : COLORS.charcoal,
+                      fontWeight: newsLanguage === opt.value ? "700" : "500",
+                      fontSize: 15,
+                    }}>
+                      {opt.label}
+                    </Text>
+                    {newsLanguage === opt.value && (
+                      <Text style={{ marginLeft: 8, color: COLORS.leafGreen, fontSize: 16 }}>✓</Text>
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </Pressable>
+          </Modal>
 
           {newsLoading ? (
             <View style={{ alignItems: "center", marginVertical: 30 }}>
