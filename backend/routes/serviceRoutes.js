@@ -46,37 +46,52 @@ router.get("/weather", verifyToken, async (req, res) => {
       return res.status(400).json({ error: "Farm coordinates are missing or invalid." });
     }
 
-    // Fetch weather from OpenWeatherMap using the provided API key
+    // Fetch current weather and 7-day forecast from OpenWeatherMap
     const OPENWEATHER_API_KEY = process.env.OPENWEATHER_API_KEY;
-    const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&appid=${OPENWEATHER_API_KEY}&units=metric`;
 
+    // 1. Current weather
+    const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&appid=${OPENWEATHER_API_KEY}&units=metric`;
     const weatherResponse = await axios.get(weatherUrl);
     const w = weatherResponse.data;
 
-    // Compose a plain text response with only necessary info
-    let text = `Weather for ${w.name} (${w.coord.lat}, ${w.coord.lon}):\n`;
-    if (w.weather && w.weather.length > 0) {
-      text += `- Condition: ${w.weather[0].main} (${w.weather[0].description})\n`;
-    }
-    text += `- Temperature: ${w.main.temp}°C (feels like ${w.main.feels_like}°C)\n`;
-    text += `- Min/Max: ${w.main.temp_min}°C / ${w.main.temp_max}°C\n`;
-    text += `- Humidity: ${w.main.humidity}%\n`;
-    text += `- Pressure: ${w.main.pressure} hPa\n`;
-    if (w.wind) {
-      text += `- Wind: ${w.wind.speed} m/s at ${w.wind.deg}°`;
-      if (w.wind.gust !== undefined) text += ` (gusts up to ${w.wind.gust} m/s)`;
-      text += `\n`;
-    }
-    if (w.clouds && typeof w.clouds.all === "number") {
-      text += `- Cloudiness: ${w.clouds.all}%\n`;
-    }
-    if (w.visibility !== undefined) {
-      text += `- Visibility: ${w.visibility} meters\n`;
-    }
-    if (w.sys && w.sys.country) {
-      text += `- Country: ${w.sys.country}\n`;
-    }
-    res.type("text/plain").send(text);
+    // 2. 7-day forecast (One Call API)
+    // Note: OpenWeatherMap One Call 3.0 API endpoint
+    const forecastUrl = `https://api.openweathermap.org/data/3.0/onecall?lat=${latitude}&lon=${longitude}&exclude=minutely,hourly,alerts&appid=${OPENWEATHER_API_KEY}&units=metric`;
+    const forecastResponse = await axios.get(forecastUrl);
+    const forecast = forecastResponse.data;
+
+    // Compose response: temp, sky scene, weekly temp
+    const result = {
+      location: {
+        name: w.name,
+        lat: w.coord.lat,
+        lon: w.coord.lon,
+        country: w.sys && w.sys.country ? w.sys.country : undefined,
+      },
+      current: {
+        temp: w.main.temp,
+        feels_like: w.main.feels_like,
+        min: w.main.temp_min,
+        max: w.main.temp_max,
+        sky: w.weather && w.weather.length > 0 ? w.weather[0].main : "",
+        sky_description: w.weather && w.weather.length > 0 ? w.weather[0].description : "",
+      },
+      weekly: Array.isArray(forecast.daily)
+        ? forecast.daily.slice(0, 7).map(day => ({
+            dt: day.dt,
+            temp: {
+              min: day.temp.min,
+              max: day.temp.max,
+              day: day.temp.day,
+              night: day.temp.night,
+            },
+            sky: day.weather && day.weather.length > 0 ? day.weather[0].main : "",
+            sky_description: day.weather && day.weather.length > 0 ? day.weather[0].description : "",
+          }))
+        : [],
+    };
+
+    res.json(result);
   } catch (error) {
     res.status(500).json({ error: "Failed to fetch farm details or weather.", details: error.message });
   }
@@ -86,18 +101,22 @@ router.get("/weather", verifyToken, async (req, res) => {
  * GET /service/news
  * Fetches and returns news related to Indian agriculture and PM Kisan
  */
-router.get("/news",verifyToken, async (req, res) => {
+router.get("/news", verifyToken, async (req, res) => {
   try {
+    // Accept language from query params, default to 'en'
+    const language = req.query.language || "ml";
+
+    // Pass language to NewsAPI (if supported)
+    // NewsAPI supports 'language' param: https://newsapi.org/docs/endpoints/everything
     const newsApiUrl =
-      "https://newsapi.org/v2/everything?q=indian+agriculture+pm+kisan&apiKey=7ecd3f5530104f04b50aca7d85d447c2";
+      `https://newsapi.org/v2/everything?q=indian+agriculture+pm+kisan&language=${encodeURIComponent(language)}&apiKey=7ecd3f5530104f04b50aca7d85d447c2`;
+
     const response = await fetch(newsApiUrl);
     if (!response.ok) {
       return res.status(500).json({ error: "Failed to fetch news from NewsAPI." });
     }
     const data = await response.json();
 
-    // Optionally, you can filter or format the news articles here
-    // For now, just return the articles array
     res.json({
       status: data.status,
       totalResults: data.totalResults,
