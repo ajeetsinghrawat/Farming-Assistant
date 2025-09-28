@@ -14,6 +14,9 @@ import {
   Platform,
   ActivityIndicator,
 } from "react-native"
+import { useTranslation } from 'react-i18next';
+import i18n, { changeLanguage, getAvailableLanguages } from '../i18n';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../AuthContext'
 import { useNavigation } from '@react-navigation/native'
 
@@ -43,18 +46,13 @@ const SettingsScreen = () => {
   const [marketUpdates, setMarketUpdates] = useState(true)
   const [farmer, setFarmer] = useState(null)
   const [loadingFarmer, setLoadingFarmer] = useState(true)
+  const [languageKey, setLanguageKey] = useState(0)
 
+  const { t } = useTranslation();
   const { logout, user } = useAuth()
   const navigation = useNavigation()
 
-  const languages = [
-    { code: "english", name: "English", native: "English" },
-    { code: "hindi", name: "Hindi", native: "हिन्दी" },
-    { code: "malayalam", name: "Malayalam", native: "മലയാളം" },
-    { code: "tamil", name: "Tamil", native: "தமிழ்" },
-    { code: "telugu", name: "Telugu", native: "తెలుగు" },
-    { code: "kannada", name: "Kannada", native: "ಕನ್ನಡ" },
-  ]
+  const languages = getAvailableLanguages();
 
   const animatedValues = useRef({
     header: new Animated.Value(0),
@@ -120,6 +118,21 @@ const SettingsScreen = () => {
   }, [])
 
   useEffect(() => {
+    const loadLanguage = async () => {
+      try {
+        const storedLanguage = await AsyncStorage.getItem('user-language')
+        if (storedLanguage) {
+          setSelectedLanguage(storedLanguage)
+          i18n.changeLanguage(storedLanguage)
+        }
+      } catch (error) {
+        console.log('Error loading saved language:', error)
+      }
+    }
+    loadLanguage()
+  }, [])
+
+  useEffect(() => {
     const fetchFarmer = async () => {
       try {
         setLoadingFarmer(true)
@@ -174,15 +187,15 @@ const SettingsScreen = () => {
 
   const handleDeleteChat = () => {
     Alert.alert(
-      "Delete Chat History",
-      "Are you sure you want to delete all your AI assistant chat history? This action cannot be undone.",
+      t('deleteChatHistory'),
+      t('areYouSureChatDelete'),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t('cancel'), style: "cancel" },
         {
-          text: "Delete",
+          text: t('delete'),
           style: "destructive",
           onPress: () => {
-            Alert.alert("Success", "Chat history has been deleted successfully.")
+            Alert.alert(t('success'), t('chatHistoryDeleted'))
           }
         },
       ]
@@ -191,12 +204,12 @@ const SettingsScreen = () => {
 
   const handleSignOut = () => {
     Alert.alert(
-      "Sign Out",
-      "Are you sure you want to sign out?",
+      t('signOut'),
+      t('areYouSureSignOut'),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t('cancel'), style: "cancel" },
         {
-          text: "Sign Out",
+          text: t('signOut'),
           style: "destructive",
           onPress: () => {
             logout();
@@ -208,12 +221,12 @@ const SettingsScreen = () => {
 
   const handleDeleteAccount = () => {
     Alert.alert(
-      "Delete Account",
-      "This will permanently delete your account and all associated data. This action cannot be undone.",
+      t('deleteAccount'),
+      t('permanentlyDeleteAccount'),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t('cancel'), style: "cancel" },
         {
-          text: "Delete Account",
+          text: t('deleteAccount'),
           style: "destructive",
           onPress: async () => {
             try {
@@ -242,10 +255,10 @@ const SettingsScreen = () => {
                       "Content-Type": "application/json",
                     },
               })
-              Alert.alert("Account Deleted", "Your account and farm data have been deleted.")
+              Alert.alert(t('accountDeleted'), t('accountDeletedMessage'))
               logout()
             } catch (e) {
-              Alert.alert("Error", "Failed to delete account. Please try again.")
+              Alert.alert(t('error'), t('failedToDeleteAccount'))
             }
           }
         },
@@ -257,8 +270,14 @@ const SettingsScreen = () => {
     setDarkMode(!darkMode)
   }
 
+  const handleLanguageChange = async (code) => {
+    setSelectedLanguage(code)
+    await changeLanguage(code) // Use changeLanguage from i18n.js
+    setLanguageKey(languageKey + 1)
+  }
+
   return (
-    <View style={styles.container}>
+    <View style={styles.container} key={languageKey}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
 
       {/* Header */}
@@ -269,12 +288,12 @@ const SettingsScreen = () => {
               <Text style={styles.backIcon}>←</Text>
             </TouchableOpacity>
             <View>
-              <Text style={styles.headerTitle}>Settings</Text>
-              <Text style={styles.headerSubtitle}>Manage your preferences</Text>
+              <Text style={styles.headerTitle}>{t('settings')}</Text>
+              <Text style={styles.headerSubtitle}>{t('managePreferences')}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.profileButton} onPress={handleNavigateToProfile}>
-            <Image
+            <Image 
               source={{ uri: "https://i.pravatar.cc/100?img=12" }}
               style={styles.profileImage}
             />
@@ -289,7 +308,7 @@ const SettingsScreen = () => {
             <ActivityIndicator size="small" color={COLORS.leafGreen} />
           ) : farmer ? (
             <View style={styles.profileSection}>
-              <Image
+              <Image 
                 source={{ uri: "https://i.pravatar.cc/150?img=12" }}
                 style={styles.largeProfileImage}
               />
@@ -299,7 +318,7 @@ const SettingsScreen = () => {
                 <Text style={styles.profileFarm}>{farmer.state}</Text>
               </View>
               <TouchableOpacity style={styles.editProfileButton} onPress={handleNavigateToProfile}>
-                <Text style={styles.editProfileText}>View Profile</Text>
+                <Text style={styles.editProfileText}>{t('viewProfile')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -309,15 +328,15 @@ const SettingsScreen = () => {
 
         {/* Appearance Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.appearance)]}>
-          <Text style={styles.sectionTitle}>Appearance</Text>
+          <Text style={styles.sectionTitle}>{t('appearance')}</Text>
           <View style={styles.settingItem}>
             <View style={styles.settingLeft}>
               <View style={[styles.settingIcon, { backgroundColor: COLORS.goldHarvest + "15" }]}>
                 <Text style={styles.settingEmoji}>🌙</Text>
               </View>
               <View style={styles.settingText}>
-                <Text style={styles.settingLabel}>Dark Mode</Text>
-                <Text style={styles.settingDescription}>Switch between light and dark theme</Text>
+                <Text style={styles.settingLabel}>{t('darkMode')}</Text>
+                <Text style={styles.settingDescription}>{t('switchTheme')}</Text>
               </View>
             </View>
             <Switch
@@ -331,9 +350,9 @@ const SettingsScreen = () => {
 
         {/* Language Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.language)]}>
-          <Text style={styles.sectionTitle}>Language & Region</Text>
-          <Text style={styles.sectionDescription}>Choose your preferred language for the app</Text>
-
+          <Text style={styles.sectionTitle}>{t('languageRegion')}</Text>
+          <Text style={styles.sectionDescription}>{t('choosePreferredLanguage')}</Text>
+          
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.languageScroll}>
             {languages.map((language) => (
               <TouchableOpacity
@@ -342,7 +361,7 @@ const SettingsScreen = () => {
                   styles.languageOption,
                   selectedLanguage === language.code && styles.languageOptionSelected
                 ]}
-                onPress={() => setSelectedLanguage(language.code)}
+                onPress={() => handleLanguageChange(language.code)}
               >
                 <Text style={[
                   styles.languageName,
@@ -363,16 +382,16 @@ const SettingsScreen = () => {
 
         {/* Notifications Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.notifications)]}>
-          <Text style={styles.sectionTitle}>Notifications</Text>
-
+          <Text style={styles.sectionTitle}>{t('notifications')}</Text>
+          
           <View style={styles.settingItem}>
             <View style={styles.settingLeft}>
               <View style={[styles.settingIcon, { backgroundColor: COLORS.skyBlue + "15" }]}>
                 <Text style={styles.settingEmoji}>🔔</Text>
               </View>
               <View style={styles.settingText}>
-                <Text style={styles.settingLabel}>Push Notifications</Text>
-                <Text style={styles.settingDescription}>Receive important updates</Text>
+                <Text style={styles.settingLabel}>{t('pushNotifications')}</Text>
+                <Text style={styles.settingDescription}>{t('receiveImportantUpdates')}</Text>
               </View>
             </View>
             <Switch
@@ -389,8 +408,8 @@ const SettingsScreen = () => {
                 <Text style={styles.settingEmoji}>⛅</Text>
               </View>
               <View style={styles.settingText}>
-                <Text style={styles.settingLabel}>Weather Alerts</Text>
-                <Text style={styles.settingDescription}>Get notified about weather changes</Text>
+                <Text style={styles.settingLabel}>{t('weatherAlerts')}</Text>
+                <Text style={styles.settingDescription}>{t('getNotifiedWeatherChanges')}</Text>
               </View>
             </View>
             <Switch
@@ -407,8 +426,8 @@ const SettingsScreen = () => {
                 <Text style={styles.settingEmoji}>📈</Text>
               </View>
               <View style={styles.settingText}>
-                <Text style={styles.settingLabel}>Market Updates</Text>
-                <Text style={styles.settingDescription}>Price changes and market trends</Text>
+                <Text style={styles.settingLabel}>{t('marketUpdates')}</Text>
+                <Text style={styles.settingDescription}>{t('priceChangesMarketTrends')}</Text>
               </View>
             </View>
             <Switch
@@ -422,16 +441,16 @@ const SettingsScreen = () => {
 
         {/* Privacy & Data Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.privacy)]}>
-          <Text style={styles.sectionTitle}>Privacy & Data</Text>
-
+          <Text style={styles.sectionTitle}>{t('privacyData')}</Text>
+          
           <TouchableOpacity style={styles.actionButton} onPress={handleDeleteChat}>
             <View style={styles.actionButtonLeft}>
               <View style={[styles.actionIcon, { backgroundColor: COLORS.coral + "15" }]}>
                 <Text style={styles.actionEmoji}>🗑</Text>
               </View>
               <View>
-                <Text style={styles.actionLabel}>Delete Chat History</Text>
-                <Text style={styles.actionDescription}>Clear all AI assistant conversations</Text>
+                <Text style={styles.actionLabel}>{t('deleteChatHistory')}</Text>
+                <Text style={styles.actionDescription}>{t('clearAIConversations')}</Text>
               </View>
             </View>
             <Text style={styles.actionArrow}>→</Text>
@@ -443,8 +462,8 @@ const SettingsScreen = () => {
                 <Text style={styles.actionEmoji}>📊</Text>
               </View>
               <View>
-                <Text style={styles.actionLabel}>Data & Analytics</Text>
-                <Text style={styles.actionDescription}>Manage your farming data</Text>
+                <Text style={styles.actionLabel}>{t('dataAnalytics')}</Text>
+                <Text style={styles.actionDescription}>{t('manageFarmingData')}</Text>
               </View>
             </View>
             <Text style={styles.actionArrow}>→</Text>
@@ -456,8 +475,8 @@ const SettingsScreen = () => {
                 <Text style={styles.actionEmoji}>🔒</Text>
               </View>
               <View>
-                <Text style={styles.actionLabel}>Privacy Settings</Text>
-                <Text style={styles.actionDescription}>Control your privacy preferences</Text>
+                <Text style={styles.actionLabel}>{t('privacySettings')}</Text>
+                <Text style={styles.actionDescription}>{t('controlPrivacyPreferences')}</Text>
               </View>
             </View>
             <Text style={styles.actionArrow}>→</Text>
@@ -466,7 +485,7 @@ const SettingsScreen = () => {
 
         {/* Support Section */}
         <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.support)]}>
-          <Text style={styles.sectionTitle}>Support</Text>
+          <Text style={styles.sectionTitle}>{t('support')}</Text>
 
           <TouchableOpacity style={styles.actionButton}>
             <View style={styles.actionButtonLeft}>
@@ -474,8 +493,8 @@ const SettingsScreen = () => {
                 <Text style={styles.actionEmoji}>💬</Text>
               </View>
               <View>
-                <Text style={styles.actionLabel}>Help & Support</Text>
-                <Text style={styles.actionDescription}>Get help with the app</Text>
+                <Text style={styles.actionLabel}>{t('helpCenter')}</Text>
+                <Text style={styles.actionDescription}>{t('getHelpSupport')}</Text>
               </View>
             </View>
             <Text style={styles.actionArrow}>→</Text>
@@ -487,8 +506,8 @@ const SettingsScreen = () => {
                 <Text style={styles.actionEmoji}>⭐</Text>
               </View>
               <View>
-                <Text style={styles.actionLabel}>Rate the App</Text>
-                <Text style={styles.actionDescription}>Share your experience</Text>
+                <Text style={styles.actionLabel}>{t('rateFeedback')}</Text>
+                <Text style={styles.actionDescription}>{t('shareExperience')}</Text>
               </View>
             </View>
             <Text style={styles.actionArrow}>→</Text>
@@ -500,8 +519,8 @@ const SettingsScreen = () => {
                 <Text style={styles.actionEmoji}>ℹ</Text>
               </View>
               <View>
-                <Text style={styles.actionLabel}>About Krishi Sakhi</Text>
-                <Text style={styles.actionDescription}>Version 2.1.0</Text>
+                <Text style={styles.actionLabel}>{t('aboutApp')}</Text>
+                <Text style={styles.actionDescription}>{t('appVersionInfo')}</Text>
               </View>
             </View>
             <Text style={styles.actionArrow}>→</Text>
@@ -509,21 +528,21 @@ const SettingsScreen = () => {
         </Animated.View>
 
         {/* Account Actions */}
-        <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.support)]}>
-          <Text style={styles.sectionTitle}>Account Actions</Text>
+        <Animated.View style={[styles.section, getAnimatedStyle(animatedValues.account)]}>
+          <Text style={styles.sectionTitle}>{t('accountActions')}</Text>
 
-          <TouchableOpacity
-            style={[styles.accountButton, styles.signOutButton]}
+          <TouchableOpacity 
+            style={[styles.accountButton, styles.signOutButton]} 
             onPress={handleSignOut}
           >
-            <Text style={styles.signOutText}>Sign Out</Text>
+            <Text style={styles.signOutText}>{t('signOut')}</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.accountButton, styles.deleteAccountButton]}
+          <TouchableOpacity 
+            style={[styles.accountButton, styles.deleteAccountButton]} 
             onPress={handleDeleteAccount}
           >
-            <Text style={styles.deleteAccountText}>Delete Account</Text>
+            <Text style={styles.deleteAccountText}>{t('deleteAccount')}</Text>
           </TouchableOpacity>
         </Animated.View>
 
@@ -534,7 +553,6 @@ const SettingsScreen = () => {
 }
 
 const styles = StyleSheet.create({
-  // ...styles unchanged
   container: {
     flex: 1,
     backgroundColor: COLORS.bgGradientStart,

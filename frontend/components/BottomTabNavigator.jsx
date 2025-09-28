@@ -4,6 +4,7 @@ import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
 import { View, Text, Animated, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useTranslation } from 'react-i18next';
 import DashboardScreen from '../screens/DashboardScreen.jsx';
 import ActivityScreen from '../screens/ActivityScreen.jsx';
 import ChatScreen from '../screens/ChatScreen.jsx';
@@ -137,6 +138,8 @@ const CustomTabButton = ({ children, onPress, accessibilityState }) => {
 
 // Custom Tab Bar Component
 const CustomTabBar = ({ state, descriptors, navigation }) => {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.tabBarContainer}>
       <LinearGradient
@@ -174,13 +177,25 @@ const CustomTabBar = ({ state, descriptors, navigation }) => {
             let iconName;
             let label = route.name;
 
-            if (route.name === 'Dashboard') iconName = isFocused ? 'home' : 'home-outline';
-            else if (route.name === 'Activity') iconName = isFocused ? 'bar-chart' : 'bar-chart-outline';
-            else if (route.name === 'Chat') iconName = isFocused ? 'chatbubbles' : 'chatbubbles-outline';
-            else if (route.name === 'Learning') iconName = isFocused ? 'book' : 'book-outline';
+            if (route.name === 'Dashboard') {
+              iconName = isFocused ? 'home' : 'home-outline';
+              label = t('dashboard');
+            }
+            else if (route.name === 'Activity') {
+              iconName = isFocused ? 'bar-chart' : 'bar-chart-outline';
+              label = t('activity');
+            }
+            else if (route.name === 'Chat') {
+              iconName = isFocused ? 'chatbubbles' : 'chatbubbles-outline';
+              label = t('chat');
+            }
+            else if (route.name === 'Learning') {
+              iconName = isFocused ? 'book' : 'book-outline';
+              label = t('learning');
+            }
             else if (route.name === 'Market') {
               iconName = isFocused ? 'pricetag' : 'pricetag-outline';
-              label = `${label}`;
+              label = t('market');
             }
 
             let iconColor = isFocused ? COLORS.leafGreen : COLORS.inactive;
@@ -226,7 +241,6 @@ const DashboardStack = () => (
     <Stack.Screen name="DashboardHome" component={DashboardScreen} />
     <Stack.Screen name="Settings" component={SettingsScreen} />
     <Stack.Screen name="Profile" component={ProfileScreen} />
-    
   </Stack.Navigator>
 );
 
@@ -255,6 +269,8 @@ const MarketStack = () => (
 );
 
 export default function BottomTabNavigator() {
+  const { t } = useTranslation();
+
   return (
     <Tab.Navigator
       screenOptions={{
@@ -263,11 +279,11 @@ export default function BottomTabNavigator() {
       }}
       tabBar={(props) => <CustomTabBar {...props} />}
     >
-      <Tab.Screen name="Dashboard" component={DashboardStack} />
-      <Tab.Screen name="Activity" component={ActivityStack} />
-      <Tab.Screen name="Chat" component={ChatStack} />
-      <Tab.Screen name="Learning" component={LearningStack} />
-      <Tab.Screen name="Market" component={MarketStack} />
+      <Tab.Screen name="Dashboard" component={DashboardStack} options={{ title: t('dashboard') }} />
+      <Tab.Screen name="Activity" component={ActivityStack} options={{ title: t('activity') }} />
+      <Tab.Screen name="Chat" component={ChatStack} options={{ title: t('chat') }} />
+      <Tab.Screen name="Learning" component={LearningStack} options={{ title: t('learning') }} />
+      <Tab.Screen name="Market" component={MarketStack} options={{ title: t('market') }} />
     </Tab.Navigator>
   );
 }

@@ -178,7 +178,6 @@ async function createActivityIfNeeded(activityUpdate, firebaseUid, weatherData) 
       advisory = activityUpdate.activityData.advisory;
       const activity = new Activity({
         firebaseUid: firebaseUid,
-        farmId: null,
         description: activityUpdate.activityData.description,
         weatherSnapshot: weatherData || {},
         advisory: activityUpdate.activityData.advisory,

@@ -20,6 +20,7 @@ import {
 } from "react-native"
 import {useAuth} from "../AuthContext"
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 const { width, height } = Dimensions.get("window")
 
 // Modern Agricultural Color Palette
@@ -129,6 +130,7 @@ const getDayOfWeek = (dateStr) => {
 const NEWS_PAGE_SIZE = 5;
 
 const DashboardScreen = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const { user } = useAuth()
   const [refreshing, setRefreshing] = useState(false)
@@ -406,9 +408,9 @@ const DashboardScreen = () => {
   const getGreeting = () => {
     const now = new Date()
     const hour = now.getHours()
-    if (hour < 12) return "Good Morning"
-    if (hour < 18) return "Good Afternoon"
-    return "Good Evening"
+    if (hour < 12) return t('GoodMorning')
+    if (hour < 18) return t('GoodAfternoon')
+    return t('GoodEvening')
   }
 
   // Get today's date string
@@ -433,7 +435,6 @@ const DashboardScreen = () => {
     },
     [newsLoading, newsLazyLoading, newsAllLoaded, handleLoadMoreNews]
   )
-
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
@@ -443,8 +444,8 @@ const DashboardScreen = () => {
         <View style={styles.headerContent}>
           <View style={styles.headerLeft}>
             <View>
-              <Text style={styles.headerTitle}>Krishi Sakhi</Text>
-              <Text style={styles.headerSubtitle}>Smart Agriculture</Text>
+              <Text style={styles.headerTitle}>{t('krishiSakhi')}</Text>
+              <Text style={styles.headerSubtitle}>{t('smartAgriculture')}</Text>
             </View>
           </View>
           <View style={styles.headerRight}>
@@ -482,19 +483,19 @@ const DashboardScreen = () => {
           <View style={styles.welcomeContent}>
             <View>
               {profileLoading ? (
-                <Text style={styles.welcomeGreeting}>Loading...</Text>
+                <Text style={styles.welcomeGreeting}>{t('loading')}</Text>
               ) : profileError ? (
-                <Text style={styles.welcomeGreeting}>Welcome!</Text>
+                <Text style={styles.welcomeGreeting}>{t('welcome')}</Text>
               ) : profile && profile.farmer ? (
                 <>
                   <Text style={styles.welcomeGreeting}>
-                    {getGreeting()}, {profile.farmer.name || "Farmer"}! 👋
+                    {getGreeting()}, {profile.farmer.name || t('farmer')}! 👋
                   </Text>
                   <Text style={styles.welcomeDate}>{getTodayDateString()}</Text>
                 </>
               ) : (
                 <>
-                  <Text style={styles.welcomeGreeting}>Welcome!</Text>
+                  <Text style={styles.welcomeGreeting}>{t('welcome')}</Text>
                   <Text style={styles.welcomeDate}>{getTodayDateString()}</Text>
                 </>
               )}
@@ -527,8 +528,8 @@ const DashboardScreen = () => {
                       <Text style={styles.locationIcon}>📍</Text>
                       <Text style={styles.locationText}>
                         {typeof weather.location?.lat === "number" && typeof weather.location?.lon === "number"
-                          ? `Lat: ${weather.location.lat}, Lon: ${weather.location.lon}`
-                          : "Unknown Location"}
+                          ? `${t('lat')}: ${weather.location.lat}, ${t('lon')}: ${weather.location.lon}`
+                          : t('unknownLocation')}
                       </Text>
                     </View>
                   </View>
@@ -541,11 +542,11 @@ const DashboardScreen = () => {
                             : "--"}°
                         </Text>
                         <Text style={styles.temperatureUnit}>
-                          C
+                          {t('celsius')}
                         </Text>
                       </View>
                       <Text style={styles.weatherCondition}>
-                        {weather.current?.sky || weather.current?.sky_description || "N/A"}
+                        {weather.current?.sky || weather.current?.sky_description || t('na')}
                       </Text>
                       {/* No "feels like" in API, so omit */}
                     </View>
@@ -559,7 +560,7 @@ const DashboardScreen = () => {
                           <Text style={styles.weatherStatIcon}>💨</Text>
                           <Text style={styles.weatherStatValue}>
                             {typeof weather.current?.windspeed === "number"
-                              ? `${weather.current.windspeed} km/h`
+                              ? `${weather.current.windspeed} ${t('kmh')}`
                               : "--"}
                           </Text>
                         </View>
@@ -597,13 +598,12 @@ const DashboardScreen = () => {
           </ImageBackground>
         </Animated.View>
 
-        
         {/* News Section */}
         <Animated.View style={[styles.newsSection, getAnimatedStyle(animatedValues.news)]}>
           <View style={styles.sectionHeader}>
             <View>
-              <Text style={styles.sectionTitle}>Agricultural Insights</Text>
-              <Text style={styles.sectionSubtitle}>Stay updated with latest trends</Text>
+              <Text style={styles.sectionTitle}>{t('agriculturalInsights')}</Text>
+              <Text style={styles.sectionSubtitle}>{t('stayUpdated')}</Text>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {/* Language Dropdown Button */}
@@ -660,7 +660,7 @@ const DashboardScreen = () => {
                 }}
               >
                 <Text style={{ fontWeight: "700", fontSize: 16, marginBottom: 10, color: COLORS.charcoal }}>
-                  Select Language
+                  {t('selectLanguage')}
                 </Text>
                 {LANGUAGE_OPTIONS.map(opt => (
                   <TouchableOpacity
@@ -705,7 +705,7 @@ const DashboardScreen = () => {
             </View>
           ) : newsItems.length === 0 ? (
             <View style={{ alignItems: "center", marginVertical: 30 }}>
-              <Text style={{ color: COLORS.slate }}>No news available.</Text>
+              <Text style={{ color: COLORS.slate }}>{t('noNewsAvailable')}</Text>
             </View>
           ) : (
             <>
@@ -758,7 +758,7 @@ const DashboardScreen = () => {
                               if (item.url) Linking.openURL(item.url)
                             }}
                           >
-                            <Text style={styles.readButtonText}>Read</Text>
+                            <Text style={styles.readButtonText}>{t('read')}</Text>
                             <Text style={styles.readButtonIcon}>→</Text>
                           </TouchableOpacity>
                         </View>
@@ -783,13 +783,13 @@ const DashboardScreen = () => {
                     }}
                     onPress={handleLoadMoreNews}
                   >
-                    <Text style={{ color: COLORS.white, fontWeight: "700" }}>Load More</Text>
+                    <Text style={{ color: COLORS.white, fontWeight: "700" }}>{t('loadMore')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
               {newsAllLoaded && (
                 <View style={{ alignItems: "center", marginVertical: 10 }}>
-                  <Text style={{ color: COLORS.slate, fontSize: 13 }}>No more news.</Text>
+                  <Text style={{ color: COLORS.slate, fontSize: 13 }}>{t('noMoreNews')}</Text>
                 </View>
               )}
             </>
@@ -798,8 +798,8 @@ const DashboardScreen = () => {
         <View style={{ height: 100 }} />
       </ScrollView>
     </View>
-  )
-}
+  );
+};
 
 const styles = StyleSheet.create({
   container: {

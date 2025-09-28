@@ -19,6 +19,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const { width, height } = Dimensions.get("window");
 
@@ -42,6 +43,7 @@ const COLORS = {
 };
 
 const ChatbotScreen = () => {
+  const { t } = useTranslation();
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -64,7 +66,7 @@ const ChatbotScreen = () => {
     if (messages.length === 0) {
       setMessages([{
         id: 1,
-        text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
+        text: t('krishiSakhiTyping'),
         sender: "bot",
         timestamp: new Date(),
         type: "text"
@@ -98,7 +100,7 @@ const ChatbotScreen = () => {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [user]);
+  }, [user, t]);
 
   useEffect(() => {
     scrollToBottom();
@@ -239,11 +241,11 @@ const ChatbotScreen = () => {
 
         setMessages(prev => [...prev, botMessage]);
       } else {
-        throw new Error(data.error || 'Failed to send message');
+        throw new Error(data.error || t('failedToSendMessage'));
       }
     } catch (error) {
       console.error('Error sending message:', error);
-      Alert.alert('Error', 'Failed to send message. Please try again.');
+      Alert.alert(t('error'), t('failedToSendMessage'));
       setMessages(prev => prev.slice(0, -1));
     } finally {
       setLoading(false);
@@ -256,11 +258,11 @@ const ChatbotScreen = () => {
     await new Promise(resolve => setTimeout(resolve, 1500));
     
     const responses = {
-      greeting: "Namaste! It's a beautiful day for farming! What would you like to know? 🌱",
-      weather: "The weather looks perfect for your crops today! Temperature is 24°C with 68% humidity. Ideal for wheat cultivation. ☀️",
-      pest: "For pest control, I recommend neem oil spray. Mix 5ml neem oil with 1 liter water and spray every 7 days. 🐛",
-      fertilizer: "Based on your soil test, use NPK 10:26:26 fertilizer at 100kg per acre for better yield. 🌿",
-      default: "I understand you're asking about farming techniques. Could you provide more details so I can give precise advice? 📝"
+      greeting: t('greeting'),
+      weather: t('weather'),
+      pest: t('pest'),
+      fertilizer: t('fertilizer'),
+      default: t('default')
     };
 
     const message = userMessage.toLowerCase();
@@ -285,8 +287,6 @@ const ChatbotScreen = () => {
     };
 
     setMessages(prev => [...prev, botMessage]);
-    setLoading(false);
-    setIsTyping(false);
   };
 
   const pickImage = async (source) => {
@@ -296,7 +296,7 @@ const ChatbotScreen = () => {
       if (source === 'camera') {
         const { status } = await ImagePicker.requestCameraPermissionsAsync();
         if (status !== 'granted') {
-          Alert.alert("Permission required", "Camera permission is needed to take photos");
+          Alert.alert(t('permissionRequired'), t('cameraPermission'));
           return;
         }
         result = await ImagePicker.launchCameraAsync({
@@ -308,7 +308,7 @@ const ChatbotScreen = () => {
       } else {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== 'granted') {
-          Alert.alert("Permission required", "Gallery permission is needed to select images");
+          Alert.alert(t('permissionRequired'), t('galleryPermission'));
           return;
         }
         result = await ImagePicker.launchImageLibraryAsync({
@@ -324,18 +324,18 @@ const ChatbotScreen = () => {
       }
     } catch (error) {
       console.error('Error picking image:', error);
-      Alert.alert("Error", "Failed to select image");
+      Alert.alert(t('error'), t('failedToSelectImage'));
     }
   };
 
   const clearChat = async () => {
     Alert.alert(
-      'Clear Chat',
-      'Are you sure you want to clear all chat history?',
+      t('clearChat'),
+      t('areYouSureClear'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Clear',
+          text: t('clear'),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -345,7 +345,7 @@ const ChatbotScreen = () => {
                 // For development mode: just clear local messages
                 setMessages([{
                   id: 1,
-                  text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
+                  text: t('krishiSakhiTyping'),
                   sender: "bot",
                   timestamp: new Date(),
                   type: "text"
@@ -364,17 +364,17 @@ const ChatbotScreen = () => {
               if (response.ok) {
                 setMessages([{
                   id: 1,
-                  text: "Namaste! I'm Krishi Sakhi, your AI farming assistant. How can I help you today? 🌾",
+                  text: t('krishiSakhiTyping'),
                   sender: "bot",
                   timestamp: new Date(),
                   type: "text"
                 }]);
               } else {
-                Alert.alert('Error', 'Failed to clear chat');
+                Alert.alert(t('error'), t('failedToClearChat'));
               }
             } catch (error) {
               console.error('Error clearing chat:', error);
-              Alert.alert('Error', 'Failed to clear chat');
+              Alert.alert(t('error'), t('failedToClearChat'));
             }
           },
         },
@@ -407,11 +407,11 @@ const ChatbotScreen = () => {
         <View style={styles.headerContent}>
           <View style={styles.headerLeft}>
             <TouchableOpacity style={styles.backButton}>
-              <Text style={styles.backIcon}>←</Text>
+              <Text style={styles.backIcon}>{t('back')}</Text>
             </TouchableOpacity>
             <View>
-              <Text style={styles.headerTitle}>Krishi Sakhi AI</Text>
-              <Text style={styles.headerSubtitle}>Your Farming Assistant</Text>
+              <Text style={styles.headerTitle}>{t('krishiSakhiAI')}</Text>
+              <Text style={styles.headerSubtitle}>{t('yourFarmingAssistant')}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.helpButton} onPress={clearChat}>
@@ -433,8 +433,8 @@ const ChatbotScreen = () => {
           >
             {messages.length === 0 && (
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>No messages yet. Start chatting!</Text>
-                <Text style={styles.emptySubtext}>Ask about crops, weather, pests, or upload images for analysis 📸</Text>
+                <Text style={styles.emptyText}>{t('noMessagesYet')}</Text>
+                <Text style={styles.emptySubtext}>{t('askAboutCrops')}</Text>
               </View>
             )}
             {messages.map((message) => (
@@ -474,7 +474,7 @@ const ChatbotScreen = () => {
 
                   {message.activityCreated && (
                     <View style={styles.activityContainer}>
-                      <Text style={styles.activityText}>✅ Activity logged</Text>
+                      <Text style={styles.activityText}>{t('activityLogged')}</Text>
                     </View>
                   )}
                   
@@ -498,7 +498,7 @@ const ChatbotScreen = () => {
                 </View>
                 <View style={[styles.messageContent, styles.botContent]}>
                   <View style={styles.typingIndicator}>
-                    <Text style={styles.typingText}>Krishi Sakhi is typing</Text>
+                    <Text style={styles.typingText}>{t('krishiSakhiTyping')}</Text>
                     <View style={styles.typingDots}>
                       <View style={styles.dot} />
                       <View style={styles.dot} />
@@ -515,7 +515,7 @@ const ChatbotScreen = () => {
         {loading && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="small" color={COLORS.leafGreen} />
-            <Text style={styles.loadingText}>Sending...</Text>
+            <Text style={styles.loadingText}>{t('sending')}</Text>
           </View>
         )}
 
@@ -545,7 +545,7 @@ const ChatbotScreen = () => {
             style={styles.textInput}
             value={inputText}
             onChangeText={setInputText}
-            placeholder="Ask about crops, weather, pests..."
+            placeholder={t('askAboutCropsPlaceholder')}
             placeholderTextColor={COLORS.slate}
             multiline
           />
@@ -572,8 +572,8 @@ const ChatbotScreen = () => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Share Image</Text>
-            <Text style={styles.modalSubtitle}>I can analyze crop diseases, soil conditions, and more</Text>
+            <Text style={styles.modalTitle}>{t('shareImage')}</Text>
+            <Text style={styles.modalSubtitle}>{t('canAnalyze')}</Text>
             
             <View style={styles.modalOptions}>
               <TouchableOpacity 
@@ -586,7 +586,7 @@ const ChatbotScreen = () => {
                 <View style={[styles.optionIcon, { backgroundColor: COLORS.skyBlue + '15' }]}>
                   <Text style={styles.optionEmoji}>📷</Text>
                 </View>
-                <Text style={styles.optionText}>Take Photo</Text>
+                <Text style={styles.optionText}>{t('takePhoto')}</Text>
               </TouchableOpacity>
               
               <TouchableOpacity 
@@ -599,7 +599,7 @@ const ChatbotScreen = () => {
                 <View style={[styles.optionIcon, { backgroundColor: COLORS.leafGreen + '15' }]}>
                   <Text style={styles.optionEmoji}>🖼</Text>
                 </View>
-                <Text style={styles.optionText}>Choose from Gallery</Text>
+                <Text style={styles.optionText}>{t('chooseFromGallery')}</Text>
               </TouchableOpacity>
             </View>
             
@@ -607,7 +607,7 @@ const ChatbotScreen = () => {
               style={styles.modalCancel}
               onPress={() => setModalVisible(false)}
             >
-              <Text style={styles.modalCancelText}>Cancel</Text>
+              <Text style={styles.modalCancelText}>{t('cancel')}</Text>
             </TouchableOpacity>
           </View>
         </View>

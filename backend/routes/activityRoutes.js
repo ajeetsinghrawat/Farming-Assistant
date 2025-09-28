@@ -28,10 +28,24 @@ router.post("/", verifyToken, async (req, res) => {
  */
 router.get("/farmer", verifyToken, async (req, res) => {
   try {
-    const { firebaseUid } = req.firebaseUid;
+    // Ensure firebaseUid is present and not undefined
+    const firebaseUid = req.firebaseUid;
+    if (!firebaseUid) {
+      return res.status(400).json({ error: "Missing or invalid firebaseUid" });
+    }
     const activities = await Activity.getByFarmer(firebaseUid);
     res.json(activities);
   } catch (err) {
+    // If Firestore error about undefined, return a more helpful message
+    if (
+      err.message &&
+      err.message.includes("Cannot use \"undefined\" as a Firestore value")
+    ) {
+      return res.status(400).json({
+        error:
+          "Invalid query: firebaseUid is undefined. Please ensure you are authenticated and firebaseUid is set.",
+      });
+    }
     res.status(500).json({ error: err.message });
   }
 });

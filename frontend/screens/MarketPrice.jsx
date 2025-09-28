@@ -18,6 +18,7 @@ import {
 import { Picker } from "@react-native-picker/picker"
 import { useAuth } from "../AuthContext"
 import { LucideIcon, Filter as LucideFilter } from "lucide-react-native"
+import { useTranslation } from 'react-i18next';
 
 const { width, height } = Dimensions.get("window")
 
@@ -38,6 +39,7 @@ const COLORS = {
 }
 
 const MarketPricesScreen = () => {
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState("")
   const [prices, setPrices] = useState([])
   const [loading, setLoading] = useState(true)
@@ -55,7 +57,7 @@ const MarketPricesScreen = () => {
   const { user } = useAuth()
 
   const states = [
-    { label: "All States", value: "all" },
+    { label: t('allStates'), value: "all" },
     { label: "Maharashtra", value: "Maharashtra" },
     { label: "Karnataka", value: "Karnataka" },
     { label: "Tamil Nadu", value: "Tamil Nadu" },
@@ -64,14 +66,14 @@ const MarketPricesScreen = () => {
   ]
 
   const districts = [
-    { label: "All Districts", value: "all" },
+    { label: t('allDistricts'), value: "all" },
     { label: "Pune", value: "Pune" },
     { label: "Nashik", value: "Nashik" },
     { label: "Nagpur", value: "Nagpur" },
   ]
 
   const markets = [
-    { label: "All Markets", value: "all" },
+    { label: t('allMarkets'), value: "all" },
     { label: "APMC Mumbai", value: "APMC Mumbai" },
     { label: "Pune Market Yard", value: "Pune Market Yard" },
     { label: "Nasik APMC", value: "Nasik APMC" },
@@ -162,7 +164,7 @@ const MarketPricesScreen = () => {
   
     } catch (err) {
       console.log("Fetch error:", err);
-      setError("Failed to fetch market prices. Please try again.");
+      setError(t('fetchError'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -213,16 +215,16 @@ const MarketPricesScreen = () => {
       </View>
       <View style={styles.priceDetails}>
         <View style={styles.priceRow}>
-          <View style={styles.priceItem}><Text style={styles.priceLabel}>Min Price</Text><Text style={[styles.priceValue, styles.minPrice]}>{formatPrice(item.min_price)}</Text></View>
-          <View style={styles.priceItem}><Text style={styles.priceLabel}>Max Price</Text><Text style={[styles.priceValue, styles.maxPrice]}>{formatPrice(item.max_price)}</Text></View>
+          <View style={styles.priceItem}><Text style={styles.priceLabel}>{t('minPrice')}</Text><Text style={[styles.priceValue, styles.minPrice]}>{formatPrice(item.min_price)}</Text></View>
+          <View style={styles.priceItem}><Text style={styles.priceLabel}>{t('maxPrice')}</Text><Text style={[styles.priceValue, styles.maxPrice]}>{formatPrice(item.max_price)}</Text></View>
         </View>
         <View style={styles.priceRow}>
-          <View style={styles.priceItem}><Text style={styles.priceLabel}>Modal Price</Text><Text style={[styles.priceValue, styles.modalPrice]}>{formatPrice(item.modal_price)}</Text></View>
-          <View style={styles.priceItem}><Text style={styles.priceLabel}>Date</Text><Text style={styles.dateText}>{item.arrival_date}</Text></View>
+          <View style={styles.priceItem}><Text style={styles.priceLabel}>{t('modalPrice')}</Text><Text style={[styles.priceValue, styles.modalPrice]}>{formatPrice(item.modal_price)}</Text></View>
+          <View style={styles.priceItem}><Text style={styles.priceLabel}>{t('date')}</Text><Text style={styles.dateText}>{item.arrival_date}</Text></View>
         </View>
         <View style={styles.priceRow}>
-          <View style={styles.priceItem}><Text style={styles.priceLabel}>Variety</Text><Text style={styles.priceValue}>{item.variety || "-"}</Text></View>
-          <View style={styles.priceItem}><Text style={styles.priceLabel}>Grade</Text><Text style={styles.priceValue}>{item.grade || "-"}</Text></View>
+          <View style={styles.priceItem}><Text style={styles.priceLabel}>{t('variety')}</Text><Text style={styles.priceValue}>{item.variety || "-"}</Text></View>
+          <View style={styles.priceItem}><Text style={styles.priceLabel}>{t('grade')}</Text><Text style={styles.priceValue}>{item.grade || "-"}</Text></View>
         </View>
       </View>
       <View style={styles.locationInfo}><Text style={styles.locationText}>{item.district}, {item.state}</Text></View>
@@ -232,16 +234,16 @@ const MarketPricesScreen = () => {
   const renderFooter = () => (!loading || refreshing) ? null : (
     <View style={styles.footerLoader}>
       <ActivityIndicator size="small" color={COLORS.leafGreen} />
-      <Text style={styles.loadingText}>Loading more prices...</Text>
+      <Text style={styles.loadingText}>{t('loadingMore')}</Text>
     </View>
   )
 
   const renderEmptyState = () => (
     <View style={styles.emptyState}>
       <Text style={styles.emptyStateEmoji}>📊</Text>
-      <Text style={styles.emptyStateTitle}>No Prices Found</Text>
-      <Text style={styles.emptyStateText}>{error || "Try adjusting your search or filters to find market prices."}</Text>
-      {error && <TouchableOpacity style={styles.retryButton} onPress={() => fetchPrices(true)}><Text style={styles.retryButtonText}>Try Again</Text></TouchableOpacity>}
+      <Text style={styles.emptyStateTitle}>{t('noPricesFound')}</Text>
+      <Text style={styles.emptyStateText}>{error || t('tryDifferentSearch')}</Text>
+      {error && <TouchableOpacity style={styles.retryButton} onPress={() => fetchPrices(true)}><Text style={styles.retryButtonText}>{t('tryAgain')}</Text></TouchableOpacity>}
     </View>
   )
 
@@ -255,8 +257,8 @@ const MarketPricesScreen = () => {
           <View style={styles.headerLeft}>
             <TouchableOpacity style={styles.backButton}><Text style={styles.backIcon}>←</Text></TouchableOpacity>
             <View>
-              <Text style={styles.headerTitle}>Market Prices</Text>
-              <Text style={styles.headerSubtitle}>Real-time commodity prices</Text>
+              <Text style={styles.headerTitle}>{t('marketPrices')}</Text>
+              <Text style={styles.headerSubtitle}>{t('realTimeCommodityPrices')}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters(true)}>
@@ -271,7 +273,7 @@ const MarketPricesScreen = () => {
         <View style={styles.searchContainer}>
           <TextInput
             style={styles.searchInput}
-            placeholder="Search commodities..."
+            placeholder={t('searchCommodities')}
             placeholderTextColor={COLORS.slate}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -319,34 +321,34 @@ const MarketPricesScreen = () => {
       <Modal visible={showFilters} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowFilters(false)}>
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Filter Prices</Text>
+            <Text style={styles.modalTitle}>{t('filterPrices')}</Text>
             <TouchableOpacity onPress={() => setShowFilters(false)}><Text style={styles.modalClose}>×</Text></TouchableOpacity>
           </View>
 
           <ScrollView style={styles.modalContent}>
             <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>State</Text>
+              <Text style={styles.filterLabel}>{t('state')}</Text>
               <View style={styles.pickerContainer}><Picker selectedValue={selectedState} onValueChange={setSelectedState} style={styles.picker}>{states.map((state) => (<Picker.Item key={state.value} label={state.label} value={state.value} />))}</Picker></View>
             </View>
             <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>District</Text>
+              <Text style={styles.filterLabel}>{t('district')}</Text>
               <View style={styles.pickerContainer}><Picker selectedValue={selectedDistrict} onValueChange={setSelectedDistrict} style={styles.picker}>{districts.map((district) => (<Picker.Item key={district.value} label={district.label} value={district.value} />))}</Picker></View>
             </View>
             <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>Market</Text>
+              <Text style={styles.filterLabel}>{t('market')}</Text>
               <View style={styles.pickerContainer}><Picker selectedValue={selectedMarket} onValueChange={setSelectedMarket} style={styles.picker}>{markets.map((market) => (<Picker.Item key={market.value} label={market.label} value={market.value} />))}</Picker></View>
             </View>
           </ScrollView>
 
           <View style={styles.modalActions}>
-            <TouchableOpacity style={[styles.modalButton, styles.resetButton]} onPress={() => { setSelectedState("all"); setSelectedDistrict("all"); setSelectedMarket("all"); }}><Text style={styles.resetButtonText}>Reset</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.modalButton, styles.applyButton]} onPress={handleFilterApply}><Text style={styles.applyButtonText}>Apply Filters</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.modalButton, styles.resetButton]} onPress={() => { setSelectedState("all"); setSelectedDistrict("all"); setSelectedMarket("all"); }}><Text style={styles.resetButtonText}>{t('reset')}</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.modalButton, styles.applyButton]} onPress={handleFilterApply}><Text style={styles.applyButtonText}>{t('applyFilters')}</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>
 
       {loading && page === 1 && (
-        <View style={styles.loadingOverlay}><ActivityIndicator size="large" color={COLORS.leafGreen} /><Text style={styles.loadingOverlayText}>Fetching market prices...</Text></View>
+        <View style={styles.loadingOverlay}><ActivityIndicator size="large" color={COLORS.leafGreen} /><Text style={styles.loadingOverlayText}>{t('fetchingMarketPrices')}</Text></View>
       )}
     </View>
   )

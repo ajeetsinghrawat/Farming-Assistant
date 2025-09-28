@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
 } from "react-native"
 import { useAuth } from "../AuthContext"
+import { useTranslation } from 'react-i18next';
 
 const { width, height } = Dimensions.get("window")
 
@@ -77,8 +78,8 @@ function getWeekRange(date = new Date()) {
 }
 
 const ActivityScreen = () => {
+  const { t } = useTranslation();
   const { user } = useAuth()
-  const token = user?.token
 
   const [activities, setActivities] = useState([])
   const [loading, setLoading] = useState(true)
@@ -107,23 +108,23 @@ const ActivityScreen = () => {
 
   // Generate month and year options
   const months = [
-    { id: 1, label: "Jan" }, { id: 2, label: "Feb" }, { id: 3, label: "Mar" },
-    { id: 4, label: "Apr" }, { id: 5, label: "May" }, { id: 6, label: "Jun" },
-    { id: 7, label: "Jul" }, { id: 8, label: "Aug" }, { id: 9, label: "Sep" },
-    { id: 10, label: "Oct" }, { id: 11, label: "Nov" }, { id: 12, label: "Dec" }
+    { id: 1, label: t('jan') }, { id: 2, label: t('feb') }, { id: 3, label: t('mar') },
+    { id: 4, label: t('apr') }, { id: 5, label: t('may') }, { id: 6, label: t('jun') },
+    { id: 7, label: t('jul') }, { id: 8, label: t('aug') }, { id: 9, label: t('sep') },
+    { id: 10, label: t('oct') }, { id: 11, label: t('nov') }, { id: 12, label: t('dec') }
   ]
   // Years from 5 years ago to 2 years in the future
   const currentYear = new Date().getFullYear()
   const years = Array.from({ length: 8 }, (_, i) => currentYear - 5 + i)
 
   const categories = [
-    { id: "land-preparation", name: "Land Preparation", icon: "🚜", color: COLORS.goldHarvest },
-    { id: "sowing", name: "Sowing", icon: "🌱", color: COLORS.leafGreen },
-    { id: "irrigation", name: "Irrigation", icon: "💧", color: COLORS.skyBlue },
-    { id: "fertilization", name: "Fertilization", icon: "🧪", color: COLORS.lavender },
-    { id: "pest-control", name: "Pest Control", icon: "🐛", color: COLORS.coral },
-    { id: "harvesting", name: "Harvesting", icon: "🌾", color: COLORS.goldHarvest },
-    { id: "soil-health", name: "Soil Health", icon: "🔬", color: COLORS.deepForest }
+    { id: "land-preparation", name: t('landPreparation'), icon: "🚜", color: COLORS.goldHarvest },
+    { id: "sowing", name: t('sowing'), icon: "🌱", color: COLORS.leafGreen },
+    { id: "irrigation", name: t('irrigation'), icon: "💧", color: COLORS.skyBlue },
+    { id: "fertilization", name: t('fertilization'), icon: "🧪", color: COLORS.lavender },
+    { id: "pest-control", name: t('pestControl'), icon: "🐛", color: COLORS.coral },
+    { id: "harvesting", name: t('harvesting'), icon: "🌾", color: COLORS.goldHarvest },
+    { id: "soil-health", name: t('soilHealth'), icon: "🔬", color: COLORS.deepForest }
   ]
 
   // Animation values
@@ -136,6 +137,7 @@ const ActivityScreen = () => {
 
   // Fetch activities from backend
   const fetchActivities = async () => {
+    const token = await user.getIdToken(true)
     if (!token) return
     setLoading(true)
     try {
@@ -143,8 +145,9 @@ const ActivityScreen = () => {
         method: "GET",
         headers: { Authorization: `Bearer ${token}` }
       })
-      if (!res.ok) throw new Error("Failed to fetch activities")
-      const data = await res.json()
+      console.log(data)
+      if (!res.ok) throw new Error(t('failedToFetchActivities'))
+        const data = await res.json()
       // Accept both { activities: [...] } and just [...]
       if (Array.isArray(data)) {
         setActivities(data)
@@ -154,7 +157,7 @@ const ActivityScreen = () => {
         setActivities([])
       }
     } catch (err) {
-      Alert.alert("Error", "Failed to fetch activities")
+      Alert.alert(t('error'), t('failedToFetchActivities'))
     }
     setLoading(false)
   }
@@ -162,7 +165,7 @@ const ActivityScreen = () => {
   useEffect(() => {
     fetchActivities()
     // eslint-disable-next-line
-  }, [token])
+  }, [user])
 
   // Animation
   useEffect(() => {
@@ -253,12 +256,13 @@ const ActivityScreen = () => {
 
   // Add Activity
   const handleAddActivity = async () => {
+    const token = await user.getIdToken(true)
     if (!newActivity.name || !newActivity.description) {
-      Alert.alert("Error", "Please fill in all required fields")
+      Alert.alert(t('error'), t('fillRequiredFields'))
       return
     }
     try {
-      const res = await fetch("/api/activity", {
+      const res = await fetch("https://krishi-sakhi-umuz.onrender.com/api/activity", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -266,7 +270,7 @@ const ActivityScreen = () => {
         },
         body: JSON.stringify(newActivity)
       })
-      if (!res.ok) throw new Error("Failed to add activity")
+      if (!res.ok) throw new Error(t('failedToAddActivity'))
       const data = await res.json()
       // Accept both { activity: {...} } and just {...}
       const addedActivity = data.activity || data
@@ -280,19 +284,20 @@ const ActivityScreen = () => {
         category: "land-preparation"
       })
     } catch (err) {
-      Alert.alert("Error", "Failed to add activity")
+      Alert.alert(t('error'), t('failedToAddActivity'))
     }
   }
 
   // Delete Activity
   const handleDeleteActivity = (id) => {
+    const token = user.getIdToken(true)
     Alert.alert(
-      "Delete Activity",
-      "Are you sure you want to delete this activity?",
+      t('deleteActivity'),
+      t('areYouSureDelete'),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t('cancel'), style: "cancel" },
         { 
-          text: "Delete", 
+          text: t('delete'), 
           style: "destructive",
           onPress: async () => {
             try {
@@ -300,10 +305,10 @@ const ActivityScreen = () => {
                 method: "DELETE",
                 headers: { Authorization: `Bearer ${token}` }
               })
-              if (!res.ok) throw new Error("Failed to delete activity")
+              if (!res.ok) throw new Error(t('failedToDeleteActivity'))
               setActivities(activities.filter(a => a._id !== id && a.id !== id))
             } catch (err) {
-              Alert.alert("Error", "Failed to delete activity")
+              Alert.alert(t('error'), t('failedToDeleteActivity'))
             }
           }
         },
@@ -368,10 +373,10 @@ const ActivityScreen = () => {
 
   // For display
   let filterLabel = ""
-  if (quickFilter === "thisWeek") filterLabel = "This Week"
-  else if (quickFilter === "thisMonth") filterLabel = "This Month"
-  else if (quickFilter === "previousMonth") filterLabel = "Previous Month"
-  else filterLabel = `${months.find(m => m.id === selectedMonth)?.label} ${selectedYear}`
+  if (quickFilter === "thisWeek") filterLabel = t('thisWeek')
+  else if (quickFilter === "thisMonth") filterLabel = t('thisMonth')
+  else if (quickFilter === "previousMonth") filterLabel = t('previousMonth')
+  else filterLabel = `${t(months.find(m => m.id === selectedMonth)?.label.toLowerCase())} ${selectedYear}`
 
   // Pull to refresh
   const onRefresh = async () => {
@@ -389,11 +394,11 @@ const ActivityScreen = () => {
         <View style={styles.headerContent}>
           <View style={styles.headerLeft}>
             <TouchableOpacity style={styles.backButton}>
-              <Text style={styles.backIcon}>←</Text>
+              <Text style={styles.backIcon}>{t('back')}</Text>
             </TouchableOpacity>
             <View>
-              <Text style={styles.headerTitle}>Farm Activities</Text>
-              <Text style={styles.headerSubtitle}>Track and manage your operations</Text>
+              <Text style={styles.headerTitle}>{t('farmActivities')}</Text>
+              <Text style={styles.headerSubtitle}>{t('trackManageOperations')}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.profileButton}>
@@ -419,7 +424,7 @@ const ActivityScreen = () => {
               activeOpacity={0.8}
             >
               <Text style={styles.dropdownButtonText}>
-                {months.find(m => m.id === selectedMonth)?.label}
+                {t(months.find(m => m.id === selectedMonth)?.label.toLowerCase())}
               </Text>
               <Text style={styles.dropdownArrow}>▼</Text>
             </TouchableOpacity>
@@ -439,7 +444,7 @@ const ActivityScreen = () => {
                         styles.dropdownItemText,
                         selectedMonth === m.id && styles.dropdownItemTextActive
                       ]}>
-                        {m.label}
+                        {t(m.label.toLowerCase())}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -499,7 +504,7 @@ const ActivityScreen = () => {
             <Text style={[
               styles.quickFilterText,
               quickFilter === "thisWeek" && styles.quickFilterTextActive
-            ]}>This Week</Text>
+            ]}>{t('thisWeek')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
@@ -511,7 +516,7 @@ const ActivityScreen = () => {
             <Text style={[
               styles.quickFilterText,
               quickFilter === "thisMonth" && styles.quickFilterTextActive
-            ]}>This Month</Text>
+            ]}>{t('thisMonth')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
@@ -523,7 +528,7 @@ const ActivityScreen = () => {
             <Text style={[
               styles.quickFilterText,
               quickFilter === "previousMonth" && styles.quickFilterTextActive
-            ]}>Previous Month</Text>
+            ]}>{t('previousMonth')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
@@ -535,7 +540,7 @@ const ActivityScreen = () => {
             <Text style={[
               styles.quickFilterText,
               quickFilter === null && styles.quickFilterTextActive
-            ]}>Custom</Text>
+            ]}>{t('custom')}</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -544,9 +549,9 @@ const ActivityScreen = () => {
       <Animated.View style={[styles.activitiesContainer, getAnimatedStyle(animatedValues.activities)]}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
-            {filterLabel} Activities
+            {filterLabel} {t('recentActivities')}
           </Text>
-          <Text style={styles.sectionSubtitle}>{filteredActivities.length} activities found</Text>
+          <Text style={styles.sectionSubtitle}>{t('activitiesFound', { count: filteredActivities.length })}</Text>
         </View>
 
         {loading ? (
@@ -602,7 +607,7 @@ const ActivityScreen = () => {
                   }}
                   onPress={handleLoadMore}
                 >
-                  <Text style={{ color: COLORS.leafGreen, fontWeight: "600" }}>Load More</Text>
+                  <Text style={{ color: COLORS.leafGreen, fontWeight: "600" }}>{t('loadMore')}</Text>
                 </TouchableOpacity>
               ) : null
             }
@@ -637,23 +642,23 @@ const ActivityScreen = () => {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add New Activity</Text>
+              <Text style={styles.modalTitle}>{t('addActivity')}</Text>
               <TouchableOpacity onPress={() => setShowAddModal(false)}>
-                <Text style={styles.closeIcon}>×</Text>
+                <Text style={styles.closeIcon}>{t('close')}</Text>
               </TouchableOpacity>
             </View>
 
             <ScrollView style={styles.modalBody}>
               <TextInput
                 style={styles.input}
-                placeholder="Activity Name (e.g., Plowing, Irrigation)"
+                placeholder={t('activityName')}
                 value={newActivity.name}
                 onChangeText={(text) => setNewActivity({...newActivity, name: text})}
               />
               
               <TextInput
                 style={[styles.input, styles.textArea]}
-                placeholder="Description"
+                placeholder={t('description')}
                 multiline
                 numberOfLines={3}
                 value={newActivity.description}
@@ -662,7 +667,7 @@ const ActivityScreen = () => {
 
               <View style={styles.row}>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Date</Text>
+                  <Text style={styles.label}>{t('date')}</Text>
                   <TextInput
                     style={styles.input}
                     value={newActivity.date}
@@ -671,7 +676,7 @@ const ActivityScreen = () => {
                 </View>
                 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Time</Text>
+                  <Text style={styles.label}>{t('time')}</Text>
                   <TextInput
                     style={styles.input}
                     value={newActivity.time}
@@ -680,7 +685,7 @@ const ActivityScreen = () => {
                 </View>
               </View>
 
-              <Text style={styles.label}>Category</Text>
+              <Text style={styles.label}>{t('category')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
                 {categories.map(category => (
                   <TouchableOpacity
@@ -708,14 +713,14 @@ const ActivityScreen = () => {
                 style={styles.cancelButton}
                 onPress={() => setShowAddModal(false)}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>{t('cancel')}</Text>
               </TouchableOpacity>
               
               <TouchableOpacity 
                 style={styles.saveButton}
                 onPress={handleAddActivity}
               >
-                <Text style={styles.saveButtonText}>Add Activity</Text>
+                <Text style={styles.saveButtonText}>{t('addActivity')}</Text>
               </TouchableOpacity>
             </View>
           </View>
